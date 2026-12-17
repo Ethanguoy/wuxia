@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/props/monster.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/art/fx/shadow.png" id="2_shadow"]
+
+[node name="Monster" type="CharacterBody2D"]
+script = ExtResource("1_script")
+
+[node name="Shadow" type="Sprite2D" parent="."]
+position = Vector2(0, -1)
+texture = ExtResource("2_shadow")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+position = Vector2(0, -26)
+scale = Vector2(0.5, 0.5)

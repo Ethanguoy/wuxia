@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://cyha3p4p6riy5"]
+
+[ext_resource type="Script" uid="uid://cas0b155mapdf" path="res://scripts/props/coin.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://bb2e2dtx371g6" path="res://assets/art/ui/misc/coin.png" id="2_tex"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
+
+[node name="Coin" type="Area2D" unique_id=750838917]
+collision_layer = 0
+script = ExtResource("1_script")
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=1192903239]
+texture = ExtResource("2_tex")
+
+[node name="Collision" type="CollisionShape2D" parent="." unique_id=1649373675]
+shape = SubResource("CircleShape2D_1")

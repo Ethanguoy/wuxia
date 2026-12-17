@@ -1,0 +1,17 @@
+[gd_scene format=3 uid="uid://cu2vkox8iw7en"]
+
+[ext_resource type="Script" uid="uid://blu0de0fjioiu" path="res://scripts/props/ally.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://x2v73ns134yp" path="res://assets/art/characters/sprites/yan.png" id="2_tex"]
+[ext_resource type="Texture2D" uid="uid://dk7vjfch6058o" path="res://assets/art/fx/shadow.png" id="3_shadow"]
+
+[node name="Ally" type="Node2D" unique_id=1177849750]
+script = ExtResource("1_script")
+
+[node name="Shadow" type="Sprite2D" parent="." unique_id=1577984396]
+position = Vector2(0, -1)
+texture = ExtResource("3_shadow")
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=224405860]
+position = Vector2(0, -26)
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_tex")

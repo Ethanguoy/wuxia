@@ -1,0 +1,18 @@
+[gd_scene format=3 uid="uid://cu5a4wn65e34a"]
+
+[ext_resource type="Script" uid="uid://jl351hfcwmg8" path="res://scripts/props/dummy.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://cjnn8tu7xln4d" path="res://assets/art/props/dummy.png" id="2_tex"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_1"]
+size = Vector2(16, 8)
+
+[node name="Dummy" type="StaticBody2D" unique_id=1874668416]
+script = ExtResource("1_script")
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=1874763329]
+texture = ExtResource("2_tex")
+offset = Vector2(0, -31)
+
+[node name="Collision" type="CollisionShape2D" parent="." unique_id=1189907399]
+position = Vector2(0, -2)
+shape = SubResource("RectangleShape2D_1")

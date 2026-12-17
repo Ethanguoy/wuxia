@@ -1,0 +1,36 @@
+[gd_scene format=3 uid="uid://cakmra56fv8fw"]
+
+[ext_resource type="Script" uid="uid://bp2rjxc8y8e4" path="res://scripts/player.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://bmdseq4qmjcvu" path="res://assets/art/characters/hero/idle_south.png" id="2_tex"]
+[ext_resource type="Texture2D" uid="uid://15p8jl0ah7oa" path="res://assets/art/fx/slash.png" id="3_slash"]
+[ext_resource type="Texture2D" uid="uid://dk7vjfch6058o" path="res://assets/art/fx/shadow.png" id="4_shadow"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_1"]
+radius = 6.5
+
+[node name="Player" type="CharacterBody2D" unique_id=1793974485]
+script = ExtResource("1_script")
+
+[node name="Shadow" type="Sprite2D" parent="." unique_id=2130661471]
+position = Vector2(0, -1)
+texture = ExtResource("4_shadow")
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=1211527775]
+position = Vector2(0, -27)
+scale = Vector2(1.5, 1.5)
+texture = ExtResource("2_tex")
+hframes = 4
+
+[node name="Slash" type="Sprite2D" parent="." unique_id=1585196941]
+visible = false
+z_index = 5
+texture = ExtResource("3_slash")
+
+[node name="Collision" type="CollisionShape2D" parent="." unique_id=1767817655]
+position = Vector2(0, -4)
+shape = SubResource("CircleShape2D_1")
+
+[node name="Camera" type="Camera2D" parent="." unique_id=648515763]
+position = Vector2(0, -16)
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0

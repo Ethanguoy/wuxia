@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cxt43w7x87t6n"]
+
+[ext_resource type="Script" uid="uid://x0buvyvdvwbj" path="res://tools/dev/shot_runner.gd" id="1_script"]
+
+[node name="ShotRunner" type="Node" unique_id=1861625374]
+script = ExtResource("1_script")

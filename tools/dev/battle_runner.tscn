@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://da5dgi658djbw"]
+
+[ext_resource type="Script" uid="uid://cf2oufel1uglj" path="res://tools/dev/battle_runner.gd" id="1_script"]
+
+[node name="BattleRunner" type="Node" unique_id=755523458]
+script = ExtResource("1_script")

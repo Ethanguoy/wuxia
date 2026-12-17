@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/art/fx/glow.png" id="1_tex"]
+[ext_resource type="Script" path="res://scripts/props/glow.gd" id="2_script"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_1"]
+blend_mode = 1
+
+[node name="Glow" type="Sprite2D"]
+modulate = Color(1, 0.72, 0.42, 0.55)
+material = SubResource("CanvasItemMaterial_1")
+texture = ExtResource("1_tex")
+script = ExtResource("2_script")

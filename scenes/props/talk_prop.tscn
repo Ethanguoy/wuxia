@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://rqal6su21c41"]
+
+[ext_resource type="Script" uid="uid://cy2vicuxhdivh" path="res://scripts/props/talk_prop.gd" id="1_script"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_1"]
+size = Vector2(32, 6)
+
+[node name="TalkProp" type="StaticBody2D" unique_id=822509994]
+script = ExtResource("1_script")
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=759890033]
+
+[node name="Collision" type="CollisionShape2D" parent="." unique_id=1784336884]
+position = Vector2(0, -3)
+shape = SubResource("RectangleShape2D_1")

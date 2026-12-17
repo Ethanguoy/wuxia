@@ -26,6 +26,7 @@ func _detach() -> void:
 	get_parent().remove_child(self)
 	root.add_child(self)
 	seed(20261217)
+	Game.save_path = "user://zone_test_save.json"      # 用单独的存档文件, 不碰玩家的存档
 	Game.reset()
 	Game.delete_save()
 	Game.in_game = true

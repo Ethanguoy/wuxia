@@ -117,6 +117,7 @@ func _watchdog() -> void:
 #  主循环
 # =====================================================================
 func _run() -> void:
+	Game.save_path = "user://story_bot_save.json"      # 用单独的存档文件, 不碰玩家的存档
 	Game.reset()
 	Game.delete_save()
 	Game.in_game = true

@@ -16,6 +16,7 @@ func _ready() -> void:
 	if _out == "":
 		_out = OS.get_user_data_dir().path_join("shots")
 	DirAccess.make_dir_recursive_absolute(_out)
+	Game.save_path = "user://shot_test_save.json"      # 用单独的存档文件, 不碰玩家的存档
 	_menu = (load("res://scenes/start_menu.tscn") as PackedScene).instantiate()
 	add_child(_menu)
 	_watchdog(TIMEOUT)
@@ -252,4 +253,5 @@ func _run() -> void:
 	print("[test] 返回标题: ", cs != null and cs.name == "StartMenu")
 
 	print("[done]")
+	Game.delete_save()
 	Game.quit_game()

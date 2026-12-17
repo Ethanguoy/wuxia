@@ -96,6 +96,9 @@
 ## 存档与商店
 
 - **存档**：击退恶徒 / 野兽、在篝火旁歇息、切换地图时自动存档，也可以在暂停菜单里点「保存进度」。存档在 `user://save.json`（Godot 的用户数据目录）。
+  - 写入是「先写临时文件 → 回读校验 → 旧存档留作 `.bak` 备份 → 换上新文件」，中途断电或写盘失败不会丢掉上一份好存档。
+  - 读档时主存档坏了会自动改读备份；两份都坏了、版本比游戏新或内容不合法时拒绝读取，原文件保持不动。
+  - 存档里的坏数值（负数、天文数字、类型不对、不认识的队友）一律夹回合理范围或跳过，不会把游戏撑爆。
 - **读档**：标题界面的「继续游戏」会回到存档里记着的那张地图（村庄或荒野）。已有存档时点「开始游戏」会先问一句是否覆盖。
 - **商店**：村里的铁匠铺、荒野营地的猎户都卖这几样——
 
@@ -169,16 +172,25 @@ scripts/
   ui/                    HUD、对话框、回合制战斗面板、队伍面板、商店、确认框、暂停菜单
 data/
   village_map.txt        村庄地图字符画      wild_map.txt  荒野地图字符画
-  wild_spawns.txt        荒野据点表（种类 等级 格x 格y）
+  wild_spawns.txt        荒野据点表（种类 等级 格x 格y；格式不对的行会告警并跳过）
 resources/               瓦片集
-tools/                   工具脚本（见下）
+tools/                   工具脚本（见下；tools/dev/ 下是三个自检脚本）
 ```
+
+## 代码里几个约定
+
+- **输入锁是按令牌计数的**：对话、商店、战斗、场景切换各持一把锁（`Game.lock_input("shop")` / `Game.unlock_input("shop")`），全部放手后玩家才能移动和点击。这样一个面板关掉时不会误解开另一个面板的锁。新代码请用 `lock_input` / `unlock_input`，不要直接给 `Game.input_locked` 赋值。
+- **数据先校验再使用**：战斗面板打开前会用 `Bestiary.sanitize_encounter` 把遭遇收拾一遍，无效的遭遇直接拒绝（地图当作「这场仗没打起来」）；读档同理。
+- **地图文件、据点表、贴图缺失都会报错或告警**（地图尺寸对不上、据点落在障碍上、贴图找不到），不会静悄悄地得到一张空地图或一个看不见的人。
+- **想加一张新地图**：写一个继承 `FieldMap` 的脚本，提供地图文件、尺寸、音乐、区域名，重写 `_on_ready`（放敌人）和 `_make_encounter`（组装遭遇），再做一个场景挂上它；寻路、点击、跟随、开战、力竭重开都复用底座。
 
 ## 想改内容时
 
 - **对话和任务**：`scripts/props/npc.gd`（每句台词）、`scripts/autoload/game.gd`（阶段与任务文字）。
-- **敌人数值 / 掉落 / 编队**：`scripts/data/bestiary.gd`。荒野据点的位置和等级：`tools/gen_wild.py` 里的 `SPAWNS`（或直接改 `data/wild_spawns.txt`）。各类野兽的警觉范围、游荡半径、重生秒数：`scripts/wild.gd` 的 `KINDS`。
+- **敌人数值 / 掉落 / 编队**：`scripts/data/bestiary.gd`。荒野据点的位置和等级：`tools/gen_wild.py` 里的 `SPAWNS`（或直接改 `data/wild_spawns.txt`）。各类野兽的立绘、警觉范围、游荡半径、重生秒数、速度：同一文件里的 `WILD_KINDS`（和敌人数值放在一起，不用再手工对三处表）。
+- **加一种新野兽**：`bestiary.gd` 的 `SPECIES` 里加物种、`WILD_KINDS` 里加一行，再往 `data/wild_spawns.txt` 里添据点。改完跑一遍 `tools/dev/check_scripts.tscn`，漏配的字段会被逐条列出来。
 - **角色属性 / 升级曲线 / 战后回复比例**：`scripts/autoload/game.gd`。
+- **加一个新队友 / 新商品**：`game.gd` 的 `ROSTER` / `GOODS`（商品要标 `kind` 是 `item` 还是 `upgrade`），头像、立绘、地图小人放进 `assets/art/characters/` 对应目录。
 - **移动速度**：`scripts/player.gd` 顶部的 `speed`（键盘）和 `click_speed`（点击寻路），也可以在检查器里直接改。
 - **换角色立绘**：改 `tools/import_assets.py` 里的 `CASTING`（角色名 → 立绘编号，编号对照 `assets_library\xianxia_characters\Set5_Characters\` 里的 xlsx 目录），然后在工程目录运行 `python tools\import_assets.py`，再回 Godot 重新导入。怪物立绘用 `tools/import_monsters.py`。
 - **改界面皮肤**：`scripts/ui/ui.gd`，贴图在 `assets/art/ui/`。
@@ -194,8 +206,11 @@ tools/                   工具脚本（见下）
 
 ## 自检脚本
 
-`tools/dev/battle_runner.gd` 会自动跑一遍「新手村主线 → 单人战 → 招募队友 → 三人对三个恶徒 → 键盘选招 / 选目标 / 超时 / 金创药 / 投降 → 升级加点 → 判负重开 → 清完三处复命 → 存档读档 → 商店 → 传送 → 苍狼岭（游荡 / 追击 / 重生 / 力竭 / 篝火 / 猎户 / 回村）」，每项打印 `[assert] 名称: PASS/FAIL`，并沿途截图。
+`tools/dev/battle_runner.gd` 会自动跑一遍「新手村主线 → 单人战 → 招募队友 → 三人对三个恶徒 → 键盘选招 / 选目标 / 超时 / 金创药 / 投降 → 升级加点 → 判负重开 → 清完三处复命 → 存档读档 → 商店 → 传送 → 苍狼岭（游荡 / 追击 / 重生 / 力竭 / 篝火 / 猎户 / 回村）」，每项打印 `[assert] 名称: PASS/FAIL`，并沿途截图。开头还有一组**鲁棒性用例**：喂坏数据、坏存档，确认游戏不会崩、不会卡死、不会把玩家锁在输入锁里。
+
 `tools/dev/shot_runner.gd` 跑「启动界面 → 覆盖存档确认 → 序章 → 主线 → 暂停 → 返回标题确认」并截图。
+
+`tools/dev/check_scripts.tscn` 是几秒钟的静态检查：把全部脚本和场景加载一遍（解析 / 编译错误会列出来），再校验角色、商店、敌人、据点四张数据表。
 
 截图目录由环境变量 `WUXIA_SHOTS` 指定（不设就放 `user://shots`）。Windows 上在工程目录运行：
 
@@ -204,9 +219,21 @@ $env:WUXIA_SHOTS = 'D:\AIworks\wuxia\screenshots\battle'
 godot --path . res://tools/dev/battle_runner.tscn
 $env:WUXIA_SHOTS = 'D:\AIworks\wuxia\screenshots\village'
 godot --path . res://tools/dev/shot_runner.tscn
+godot --headless --path . res://tools/dev/check_scripts.tscn
 ```
 
-自检脚本固定了随机种子，存档写到单独的 `user://save_selftest.json`，不会碰玩家的存档。
+没有显示器的 Linux 机器上用虚拟显示跑（截图需要它）：
+
+```bash
+WUXIA_SHOTS=/tmp/wuxia_shots timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" \
+  godot --audio-driver Dummy --path . res://tools/dev/battle_runner.tscn
+```
+
+说明：
+
+- 自检脚本固定了随机种子（战斗用独立的随机源，音效之类的花活不影响战果），存档写到单独的 `user://save_selftest.json`，不会碰玩家的存档。
+- `--headless` 模式下没有画面，两个 runner 都不截图，只跑断言；整套自检超过 10 分钟会自己退出并报告卡在哪一步。
+- 退出码：`battle_runner` 0 = 全部通过，1 = 有失败项，2 = 超时；`check_scripts` 0 = 没问题，1 = 有问题。脚本出错不一定改变退出码，所以要同时看日志里的 `FAIL` 和 `SCRIPT ERROR`。
 
 ## 素材来源
 
@@ -219,4 +246,6 @@ godot --path . res://tools/dev/shot_runner.tscn
 
 ## 验证情况
 
-在 Windows + Godot 4.8 stable 上实际运行过：`battle_runner` 的全部断言通过（主线、战斗、存档、商店、传送、荒野刷怪与重生），控制台没有脚本错误。
+- Windows + Godot 4.8 stable：`battle_runner` 的全部断言通过（主线、战斗、存档、商店、传送、荒野刷怪与重生），控制台没有脚本错误。
+- Linux（云主机，Godot 4.8 stable，虚拟显示 + 软件 OpenGL）：`check_scripts` 通过；`battle_runner` 的 119 条断言全部通过、16 张截图正常；`--headless` 下不截图、119 条断言同样全部通过。
+- 2026-12 的鲁棒性重构（输入锁令牌化、存档原子写入与备份、敌人数据统一与校验）是在 Linux 上验证的，**还没有在 Windows 上跑过**；本地拉取后请先跑一遍 `battle_runner` 再合并。

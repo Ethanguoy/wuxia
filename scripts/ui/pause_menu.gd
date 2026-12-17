@@ -4,6 +4,7 @@ extends Control
 
 var _note: Label
 var _note_tw: Tween
+var _paused_tree := false      ## 树是不是被这个菜单暂停的 (关菜单时只解除自己造成的暂停)
 
 
 func _ready() -> void:
@@ -16,13 +17,17 @@ func _ready() -> void:
 
 func toggle() -> void:
 	visible = not visible
-	get_tree().paused = visible
-	Audio.play_sfx("ui_click", -4.0)
 	if visible:
+		_paused_tree = not get_tree().paused
+		get_tree().paused = true
+		Audio.play_sfx("ui_click", -4.0)
 		_note.modulate.a = 0.0
 		var b := find_child("ResumeButton", true, false) as Button
 		if b != null:
 			b.grab_focus()
+	elif _paused_tree:
+		get_tree().paused = false
+		_paused_tree = false
 
 
 func _on_save() -> void:

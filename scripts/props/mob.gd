@@ -161,6 +161,9 @@ func respawn() -> void:
 	position = home
 	_path = PackedVector2Array()
 	_pi = 0
+	_think = randf_range(1.0, 3.0)      # 重生后先站一会儿再开始游荡 (不会一冒头就溜达走)
+	_chasing = false
+	_moving = false
 	sprite.position = _base
 	sprite.modulate.a = 0.0
 	visible = true

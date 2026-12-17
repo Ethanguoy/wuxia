@@ -27,7 +27,7 @@ var trail := PackedVector2Array()   ## 最近走过的位置 (队友跟在后面
 var path := PackedVector2Array()
 var path_index := 0
 var facing := Vector2.UP
-var pending_target: Node = null
+var pending_target: Interactable = null
 
 var _tex := {}
 var _anim: int = Anim.IDLE
@@ -49,7 +49,10 @@ func _ready() -> void:
 	for anim in FRAMES:
 		_tex[anim] = {}
 		for d in ["south", "east", "north", "west"]:
-			_tex[anim][d] = load("res://assets/art/characters/hero/%s_%s.png" % [anim, d])
+			var path := "res://assets/art/characters/hero/%s_%s.png" % [anim, d]
+			if not ResourceLoader.exists(path):
+				push_error("[Player] 缺少主角帧条: " + path)
+			_tex[anim][d] = load(path) if ResourceLoader.exists(path) else null
 	sprite.scale = Vector2(SCALE, SCALE)
 	_base_pos = _foot_offset(CELL, FOOT)
 	sprite.position = _base_pos
@@ -72,7 +75,7 @@ func stop() -> void:
 
 
 ## 走到世界坐标 world_pos; target 不为空时到达后自动与它交互
-func walk_to(world_pos: Vector2, target: Node = null) -> bool:
+func walk_to(world_pos: Vector2, target: Interactable = null) -> bool:
 	if nav == null:
 		return false
 	var pts := nav.find_path(global_position, world_pos, target != null)
@@ -158,13 +161,16 @@ func _follow_path(delta: float) -> void:
 func try_interact() -> void:
 	if Game.input_locked:
 		return
-	var best: Node = null
+	var best: Interactable = null
 	var best_d := INTERACT_RANGE
 	for n in get_tree().get_nodes_in_group("interactable"):
-		var d := global_position.distance_to(n.global_position)
+		var it := n as Interactable      # 组里混进别的节点也不会出错
+		if it == null:
+			continue
+		var d := global_position.distance_to(it.global_position)
 		if d < best_d:
 			best_d = d
-			best = n
+			best = it
 	if best != null:
 		stop()
 		best.interact(self)

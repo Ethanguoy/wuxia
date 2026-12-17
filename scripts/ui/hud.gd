@@ -1,3 +1,4 @@
+class_name Hud
 extends CanvasLayer
 ## 地图 HUD（像素仙侠皮肤）：主线目标与方向箭头、右下角队伍头像与气血 / 法力条、底部居中的功能选项条、
 ## 铜钱与金创药、交互提示、对话框、队伍面板、暂停菜单、战斗面板、商店、确认框、力竭面板。
@@ -123,7 +124,7 @@ func _ready() -> void:
 	root.add_child(_party)
 	_shop = ShopUI.new()
 	root.add_child(_shop)
-	_shop.closed.connect(func() -> void: Game.input_locked = false)
+	_shop.closed.connect(func() -> void: Game.unlock_input("shop"))
 	_confirm = ConfirmUI.new()
 	root.add_child(_confirm)
 	# 功能选项条压在暂停菜单和队伍面板的遮罩之上 (面板开着时也能点它关掉), 但仍在商店 / 确认框之下
@@ -150,15 +151,17 @@ func open_dialog(lines: Array, speaker := "", face := "") -> void:
 	_dialog.open(lines, speaker, face)
 
 
-## 打开回合制战斗面板 (enc 是 Bestiary 组装好的遭遇), 返回它以便外部连接 finished 信号
+## 打开回合制战斗面板 (enc 是 Bestiary 组装好的遭遇), 返回它以便外部连接 finished 信号;
+## 遭遇数据无效时面板拒绝打开, 返回 null, 地图应当当作"这场仗没打起来"处理
 func open_battle(enc: Dictionary) -> BattleUI:
-	_battle.open(enc)
+	if not _battle.open(enc):
+		return null
 	return _battle
 
 
 ## 打开商店 (对话结束后由 NPC 调用)
 func open_shop(title := "杂货铺") -> void:
-	Game.input_locked = true
+	Game.lock_input("shop")
 	_shop.open(title)
 
 
@@ -265,6 +268,8 @@ func quest_complete() -> void:
 
 ## 力竭面板: 点"重整旗鼓"后调用 on_retry
 func show_defeat(on_retry: Callable, text := "胜败乃兵家常事，重整旗鼓再来。") -> void:
+	if _defeat_open:
+		return
 	_defeat_open = true
 	var box := Control.new()
 	box.name = "DefeatPanel"
@@ -336,17 +341,20 @@ func _process(delta: float) -> void:
 			hp.value = m.hp
 			mp.max_value = m.max_mp
 			mp.value = m.mp
-	if _player == null:
+	if not is_instance_valid(_player):
 		return
 	var text := ""
 	if not Game.input_locked and not get_tree().paused:
-		var best: Node = null
+		var best: Interactable = null
 		var best_d := Player.INTERACT_RANGE
 		for n in get_tree().get_nodes_in_group("interactable"):
-			var d := _player.global_position.distance_to(n.global_position)
+			var it := n as Interactable      # 组里混进别的节点也不会出错
+			if it == null:
+				continue
+			var d := _player.global_position.distance_to(it.global_position)
 			if d < best_d:
 				best_d = d
-				best = n
+				best = it
 		if best != null:
 			text = "E  %s" % best.prompt
 	if text != _prompt_text:
@@ -365,13 +373,16 @@ func _update_arrow() -> void:
 		var t: Variant = Game.field.quest_target()
 		if t is Vector2:
 			var sp: Vector2 = get_viewport().get_canvas_transform() * (t as Vector2)
-			var center := Vector2(320, 180)
-			if Rect2(24, 24, 592, 312).has_point(sp):
+			# 按视口尺寸算, 不写死 640x360: 以后改分辨率箭头照样贴边
+			var view := get_viewport().get_visible_rect().size
+			var center := view * 0.5
+			if Rect2(Vector2(24, 24), view - Vector2(48, 48)).has_point(sp):
 				_arrow.rotation = -PI * 0.5
 				_arrow.position = sp + Vector2(-9, -16 + sin(_t * 5.0) * 3.0)
 			else:
 				var dir := (sp - center).normalized()
-				var k := minf(296.0 / maxf(absf(dir.x), 0.0001), 156.0 / maxf(absf(dir.y), 0.0001))
+				var k := minf((view.x * 0.5 - 24.0) / maxf(absf(dir.x), 0.0001),
+						(view.y * 0.5 - 24.0) / maxf(absf(dir.y), 0.0001))
 				_arrow.position = center + dir * k - Vector2(9, 7)
 				_arrow.rotation = dir.angle()
 			show_arrow = true

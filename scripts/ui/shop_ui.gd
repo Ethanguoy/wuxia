@@ -55,20 +55,20 @@ func _refresh() -> void:
 	_buttons.clear()
 	var first := true
 	for g: Dictionary in Game.GOODS:
-		var id: String = g["id"]
+		var id := str(g.get("id", ""))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 0)
 		col.custom_minimum_size = Vector2(220, 0)
-		col.add_child(UI.label(str(g["name"]), 14, UI.INK, true))
-		col.add_child(UI.label(str(g["desc"]), 10, UI.INK_SOFT))
+		col.add_child(UI.label(str(g.get("name", id)), 14, UI.INK, true))
+		col.add_child(UI.label(str(g.get("desc", "")), 10, UI.INK_SOFT))
 		row.add_child(col)
 		var price := Game.price_of(id)
 		var owned := ""
-		if Game.GOOD_EFFECT.has(id):
+		if Game.is_upgrade(id):
 			owned = "  已购 %d" % int(Game.upgrades.get(id, 0))
-		elif id == "talisman":
+		elif id == Game.ITEM_ID:
 			owned = "  现有 %d" % Game.items
 		var pl := UI.label("%d 铜钱%s" % [price, owned], 12, UI.SEAL_RED if Game.coins >= price else UI.INK_SOFT)
 		pl.custom_minimum_size = Vector2(120, 0)
@@ -88,12 +88,12 @@ func _refresh() -> void:
 
 func _buy(id: String) -> void:
 	var r := Game.buy(id)
-	if r["ok"]:
+	if bool(r.get("ok", false)):
 		var g := Game.good(id)
 		_msg.text = "买下了「%s」。" % str(g.get("name", ""))
 		_msg.add_theme_color_override("font_color", UI.TEAL)
 	else:
-		_msg.text = str(r["reason"])
+		_msg.text = str(r.get("reason", ""))
 		_msg.add_theme_color_override("font_color", UI.SEAL_RED)
 	_refresh()
 

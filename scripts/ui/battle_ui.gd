@@ -20,6 +20,8 @@ const TALISMAN_PCT := 0.4        ## 金创药回复的最大生命比例
 const ATK_VAR := 0.1             ## 伤害浮动 ±10%
 const FOCUS_CHANCE := 0.5        ## 敌人有多大概率集火气血比例最低的队友
 const ALLY_SCALE := 0.56         ## 队友立绘 (统一 220 高) 的显示倍率
+## 每边最多站几个人: 1-3 人用下面三格固定站位, 4-6 人分前后两排
+const MAX_PER_SIDE := 6
 
 ## 站位 (640x360 逻辑坐标, 脚底位置): 中间一个靠前, 两边靠后。
 ## 横向间距 86 > 血条宽度 84, 所以谁的血条也不会压到旁边的人身上。
@@ -78,6 +80,12 @@ var _pending := ""
 var _choice: Dictionary = {}
 var _pulse := 0.0
 
+## 战斗里的随机数 (伤害浮动、敌人选目标、是否放武技) 走独立的随机源:
+## 音效音高之类的花活再怎么加也不会改变战斗结果, 自检脚本因此稳定可复现。
+## rng_seed 非 0 时每场战斗都用这个种子 (自检脚本会设); 平时为 0, 每场战斗重新随机。
+static var rng_seed := 0
+var rng := RandomNumberGenerator.new()
+
 var _bg: TextureRect
 var _field: Control
 var _fx: Control
@@ -109,9 +117,18 @@ func is_open() -> bool:
 	return visible
 
 
-## 打开战斗: enc 是 Bestiary 组装好的遭遇 (敌人列表 / 背景 / 奖励)
-func open(enc: Dictionary) -> void:
-	_enc = enc
+## 打开战斗: enc 是 Bestiary 组装好的遭遇 (敌人列表 / 背景 / 奖励)。
+## 数据无效 (没有一个能打的敌人) 或队伍是空的时拒绝打开并返回 false。
+func open(enc: Dictionary) -> bool:
+	var clean := Bestiary.sanitize_encounter(enc)
+	if clean.is_empty() or Game.party.is_empty():
+		push_error("[BattleUI] 遭遇数据无效, 战斗不会开始: " + str(enc))
+		return false
+	if rng_seed != 0:
+		rng.seed = rng_seed
+	else:
+		rng.randomize()
+	_enc = clean
 	_run_id += 1
 	_round = 0
 	_phase = "busy"
@@ -120,18 +137,28 @@ func open(enc: Dictionary) -> void:
 	_time_left = TURN_TIME
 	visible = true
 	modulate.a = 0.0
-	_bg.texture = load(str(enc.get("bg", Bestiary.BG_ARENA)))
+	_bg.texture = _load_tex(str(clean["bg"]), Bestiary.BG_ARENA)
 	_clear_field()
-	_build_fighters(enc)
+	_build_fighters(clean)
 	_refresh_all()
-	var enemies: Array = enc.get("enemies", [])
-	_say("%s  %d 对 %d。" % [str(enc.get("title", "遭遇敌人！")), Game.party.size(), enemies.size()])
+	var enemies: Array = clean["enemies"]
+	_say("%s  %d 对 %d。" % [str(clean["title"]), _alive_side("ally").size(), enemies.size()])
 	_set_hint("按速度先后出招 · 每回合限时 %d 秒 · 数字键 1-4 或手柄选招式" % int(TURN_TIME))
 	Audio.play_sfx("encounter", -3.0)
 	Audio.play_music("battle")
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 1.0, 0.3)
 	_run_battle(_run_id)
+	return true
+
+
+## 读一张贴图; 主路径没有就退到备用路径, 都没有则返回 null
+func _load_tex(path: String, fallback := "") -> Texture2D:
+	if path != "" and ResourceLoader.exists(path):
+		return load(path)
+	if fallback != "" and ResourceLoader.exists(fallback):
+		return load(fallback)
+	return null
 
 
 # =====================================================================
@@ -159,9 +186,10 @@ func _run_battle(id: int) -> void:
 			_show_mark(f)
 			if f.side == "ally":
 				var c := await _player_turn(f, id)
-				if not _ok(id) or c.get("kind", "") == "abort":
+				var kind := str(c.get("kind", "abort"))
+				if not _ok(id) or kind == "abort" or kind == "":
 					return
-				if c["kind"] == "surrender":
+				if kind == "surrender":
 					_say("%s 抱拳认输，全队退出战圈。" % f.name)
 					await _delay(0.7)
 					if _ok(id):
@@ -198,8 +226,12 @@ func _player_turn(f: Fighter, id: int) -> Dictionary:
 
 
 func _perform(f: Fighter, c: Dictionary) -> void:
-	var kind: String = c["kind"]
-	var t: Fighter = c["target"]
+	var kind := str(c.get("kind", "attack"))
+	var t: Fighter = c.get("target")
+	if t == null or not t.alive:
+		t = _fallback_target(f, kind)
+	if t == null:
+		return
 	var auto: bool = c.get("auto", false)
 	var prefix := "（超时自动出招）" if auto else ""
 	if kind == "attack":
@@ -234,17 +266,26 @@ func _perform(f: Fighter, c: Dictionary) -> void:
 	await _delay(0.45)
 
 
+## 选好的目标已经倒下 (或没传) 时临时找一个: 治疗 / 用药给自己这边, 其余打对面
+func _fallback_target(f: Fighter, kind: String) -> Fighter:
+	var own := kind == "talisman" or (kind == "skill" and f.skill_kind == "heal")
+	var pool := _alive_side("ally" if own else "enemy")
+	if pool.is_empty():
+		return null
+	return f if (own and pool.has(f)) else pool[0]
+
+
 ## 敌人出招: 一半概率打气血比例最低的队友, 法力够时按概率放武技
 func _enemy_act(f: Fighter) -> void:
 	var pool := _alive_side("ally")
 	if pool.is_empty():
 		return
-	var t: Fighter = pool[randi() % pool.size()]
-	if randf() < FOCUS_CHANCE:
+	var t: Fighter = pool[rng.randi() % pool.size()]
+	if rng.randf() < FOCUS_CHANCE:
 		for a in pool:
 			if float(a.hp) / a.max_hp < float(t.hp) / t.max_hp:
 				t = a
-	var heavy := f.max_mp > 0 and f.skill_name != "" and f.mp >= f.skill_cost and randf() < f.skill_chance
+	var heavy := f.max_mp > 0 and f.skill_name != "" and f.mp >= f.skill_cost and rng.randf() < f.skill_chance
 	if heavy:
 		f.mp -= f.skill_cost
 		_say("%s 使出「%s」，直取 %s！" % [f.name, f.skill_name, t.name])
@@ -316,8 +357,10 @@ func _process(delta: float) -> void:
 func _timeout() -> void:
 	var pool := _alive_side("enemy")
 	if pool.is_empty():
+		# 对面已经没人了却还在等玩家出招: 不让战斗卡在这儿, 直接收场
+		_close("surrender", {})
 		return
-	_choice = {"kind": "attack", "target": pool[randi() % pool.size()], "auto": true}
+	_choice = {"kind": "attack", "target": pool[rng.randi() % pool.size()], "auto": true}
 	_choice_made.emit()
 
 
@@ -326,6 +369,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# 选目标阶段: 方向键换目标, 回车确认, Esc 取消 (键鼠手柄通用)
 	if _phase == "target":
+		if _targets.is_empty():
+			_back_to_menu()
+			return
 		if event.is_action_pressed("ui_accept"):
 			_commit(_targets[_target_index])
 		elif event.is_action_pressed("ui_cancel") or event.is_action_pressed("cancel"):
@@ -411,15 +457,16 @@ func _pick(kind: String) -> void:
 		_choice = {"kind": "surrender"}
 		_choice_made.emit()
 		return
-	_close_menu()
-	_show_info(null)
 	var pool: Array[Fighter] = []
 	if kind == "talisman" or (kind == "skill" and f.skill_kind == "heal"):
 		pool = _alive_side("ally")
 	else:
 		pool = _alive_side("enemy")
 	if pool.is_empty():
-		return
+		_say("没有可选的目标。")
+		return          # 指令条保持打开, 不会卡死在"什么都没选"的状态
+	_close_menu()
+	_show_info(null)
 	_pending = kind
 	if pool.size() == 1:
 		_commit(pool[0])
@@ -470,8 +517,14 @@ func _kind_name(kind: String) -> String:
 # =====================================================================
 func _build_fighters(enc: Dictionary) -> void:
 	var list: Array[Fighter] = []
-	var i := 0
-	for m in Game.party:
+	var allies: Array = Game.party
+	var enemies: Array = enc.get("enemies", [])
+	var ally_count := mini(allies.size(), MAX_PER_SIDE)
+	var enemy_count := mini(enemies.size(), MAX_PER_SIDE)
+	if allies.size() > MAX_PER_SIDE or enemies.size() > MAX_PER_SIDE:
+		push_warning("[BattleUI] 一边最多站 %d 人, 多出来的不会上场" % MAX_PER_SIDE)
+	for i in ally_count:
+		var m: Game.Member = allies[i]
 		m.mp = m.max_mp
 		var f := Fighter.new()
 		f.side = "ally"
@@ -491,38 +544,51 @@ func _build_fighters(enc: Dictionary) -> void:
 		f.skill_mul = m.skill_mul
 		f.items = TALISMAN_USES
 		f.scale = ALLY_SCALE
-		f.home = ALLY_SLOTS[mini(i, ALLY_SLOTS.size() - 1)]
+		f.home = _slot(ALLY_SLOTS, i, ally_count)
 		list.append(f)
-		i += 1
-	var enemies: Array = enc.get("enemies", [])
-	for e in range(enemies.size()):
+	for e in enemy_count:
 		var d: Dictionary = enemies[e]
 		var f := Fighter.new()
 		f.side = "enemy"
 		f.name = str(d.get("name", "敌人"))
 		f.short = str(d.get("short", f.name))
-		f.art = str(d.get("art", "bandit_a"))
+		f.art = str(d.get("art", Bestiary.FALLBACK_ART))
 		f.scale = float(d.get("scale", ALLY_SCALE))
 		f.flip = bool(d.get("flip", true))
 		f.level = int(d.get("level", 1))
-		f.max_hp = int(d.get("max_hp", 1))
-		f.hp = int(d.get("hp", f.max_hp))
-		f.atk = int(d.get("atk", 1))
-		f.max_mp = int(d.get("max_mp", 0))
-		f.mp = int(d.get("mp", f.max_mp))
-		f.spd = int(d.get("spd", 1))
+		f.max_hp = maxi(1, int(d.get("max_hp", 1)))
+		f.hp = clampi(int(d.get("hp", f.max_hp)), 1, f.max_hp)
+		f.atk = maxi(0, int(d.get("atk", 1)))
+		f.max_mp = maxi(0, int(d.get("max_mp", 0)))
+		f.mp = clampi(int(d.get("mp", f.max_mp)), 0, f.max_mp)
+		f.spd = maxi(1, int(d.get("spd", 1)))
 		f.skill_name = str(d.get("skill_name", ""))
 		f.skill_kind = str(d.get("skill_kind", "damage"))
 		f.skill_mul = float(d.get("skill_mul", 1.0))
 		f.skill_chance = float(d.get("skill_chance", 0.0))
 		f.skill_cost = int(d.get("skill_cost", 0))
-		f.home = ENEMY_SLOTS[mini(e, ENEMY_SLOTS.size() - 1)]
+		f.home = _slot(ENEMY_SLOTS, e, enemy_count)
 		list.append(f)
 	# 靠前 (y 大) 的后画, 站在前面的人才会盖住后面的人
 	list.sort_custom(func(a: Fighter, b: Fighter) -> bool: return a.home.y < b.home.y)
 	for f in list:
 		_make_fighter(f)
 		_fighters.append(f)
+
+
+## 第 i 个人的站位: 1-3 人用固定三格; 4-6 人分前后两排 (后排站高一点), 横向按人数均分
+static func _slot(slots: Array, i: int, count: int) -> Vector2:
+	var a: Vector2 = slots[0]
+	var b: Vector2 = slots[slots.size() - 1]
+	if count <= slots.size():
+		return slots[i]
+	var per_row := ceili(float(count) / 2.0)
+	var row := floori(float(i) / per_row)
+	var in_row := per_row if row == 0 else count - per_row
+	var left := minf(a.x, b.x)
+	var right := maxf(a.x, b.x)
+	var t := 0.5 if in_row <= 1 else float(i % per_row) / float(in_row - 1)
+	return Vector2(lerpf(left, right, t), a.y - 14.0 if row == 0 else b.y + 6.0)
 
 
 ## 按速度排序: 速度高的先出招, 相同则队友优先
@@ -547,7 +613,7 @@ func _alive_side(side: String) -> Array[Fighter]:
 
 
 func _roll(v: float) -> int:
-	return maxi(1, int(round(v * randf_range(1.0 - ATK_VAR, 1.0 + ATK_VAR))))
+	return maxi(1, int(round(v * rng.randf_range(1.0 - ATK_VAR, 1.0 + ATK_VAR))))
 
 
 func _damage(t: Fighter, dmg: int) -> void:
@@ -690,6 +756,7 @@ func _refresh_fighter(f: Fighter) -> void:
 
 func _refresh_order() -> void:
 	for c in _order_box.get_children():
+		_order_box.remove_child(c)
 		c.queue_free()
 	for f in _order:
 		if not f.alive:
@@ -821,7 +888,7 @@ func _ellipse(center: Vector2, rx: float, color: Color, width: float) -> void:
 # =====================================================================
 func _build() -> void:
 	_bg = TextureRect.new()
-	_bg.texture = load(Bestiary.BG_ARENA)
+	_bg.texture = _load_tex(Bestiary.BG_ARENA)
 	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -951,11 +1018,15 @@ func _make_fighter(f: Fighter) -> void:
 	_field.add_child(root)
 	f.root = root
 
-	var path := Game.art(f.art, "portrait")
-	var tex: Texture2D = load(path) if ResourceLoader.exists(path) else load(Game.art("bandit_a", "portrait"))
+	var tex := _load_tex(Game.art(f.art, "portrait"), Game.art(Bestiary.FALLBACK_ART, "portrait"))
 	var scale := f.scale
-	f.height = tex.get_height() * scale
-	f.width = tex.get_width() * scale
+	if tex == null:
+		push_error("[BattleUI] 找不到立绘: " + f.art)
+		f.height = 100.0 * scale
+		f.width = 60.0 * scale
+	else:
+		f.height = tex.get_height() * scale
+		f.width = tex.get_width() * scale
 
 	var shadow := Sprite2D.new()
 	shadow.texture = load("res://assets/art/fx/shadow.png")

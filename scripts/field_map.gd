@@ -26,17 +26,26 @@ var _click_frames: Array[Texture2D] = []
 @onready var player: Player = $World/Player
 @onready var path_dots: Node2D = $Effects/PathDots
 @onready var click_marker: Sprite2D = $Effects/ClickMarker
-@onready var hud: CanvasLayer = $HUD
+@onready var hud: Hud = $HUD
 
 
 func _ready() -> void:
-	# 兜底: 任何路径进入地图都保证输入可用
-	Game.input_locked = false
+	world = get_node_or_null("World") as Node2D
+	if player == null or hud == null or path_dots == null or click_marker == null or world == null:
+		push_error("[FieldMap] 场景结构不对: 需要 World/Player、Effects/PathDots、Effects/ClickMarker 和 HUD")
+		set_process(false)
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+		return
+	# 兜底: 上个场景遗留的输入锁 (对话 / 商店 / 战斗) 全部解开;
+	# 场景切换自己的那一把要等淡入结束才放, 所以留着
+	Game.clear_input_locks("scene")
 	Game.in_game = true
 	Game.field = self
-	world = $World
 	for i in range(1, 7):
-		_click_frames.append(load(CLICK_FX_DIR % i))
+		var path := CLICK_FX_DIR % i
+		if ResourceLoader.exists(path):
+			_click_frames.append(load(path))
 	_build_nav()
 	player.nav = nav
 	path_dots.player = player
@@ -203,6 +212,8 @@ func _enemy_at(world_pos: Vector2) -> Mob:
 
 ## 点击处的墨点动画 (UI 素材包的 6 帧点击特效)
 func _spawn_click_fx(world_pos: Vector2) -> void:
+	if _click_frames.is_empty():
+		return
 	var s := Sprite2D.new()
 	s.texture = _click_frames[0]
 	s.scale = Vector2(1.5, 1.5)
@@ -220,20 +231,27 @@ func _spawn_click_fx(world_pos: Vector2) -> void:
 #  战斗
 # ---------------------------------------------------------------------
 func _start_battle(m: Mob) -> void:
-	_battle = m
-	player.stop()
-	Game.input_locked = true
-	get_tree().paused = true
 	var enc := _make_encounter(m)
 	m.encounter = enc
+	_battle = m
+	player.stop()
+	Game.lock_input("battle")
+	get_tree().paused = true
 	var ui: BattleUI = hud.open_battle(enc)
+	if ui == null:
+		# 遭遇数据无效, 战斗面板拒绝打开: 恢复原状, 并让这个敌人暂时不再触发
+		_battle = null
+		Game.unlock_input("battle")
+		get_tree().paused = false
+		m.armed = false
+		return
 	ui.finished.connect(_on_battle_finished, CONNECT_ONE_SHOT)
 
 
 func _on_battle_finished(result: String, info: Dictionary) -> void:
 	var m := _battle
 	_battle = null
-	Game.input_locked = false
+	Game.unlock_input("battle")
 	if result == "lose":
 		get_tree().paused = true
 		hud.show_defeat(respawn, defeat_text())
@@ -244,7 +262,7 @@ func _on_battle_finished(result: String, info: Dictionary) -> void:
 	if result == "win":
 		if is_instance_valid(m):
 			m.die()
-		_on_battle_won(m, info)
+		_on_battle_won(m if is_instance_valid(m) else null, info)
 	elif is_instance_valid(m):
 		m.restore()
 
@@ -253,7 +271,7 @@ func _on_battle_finished(result: String, info: Dictionary) -> void:
 func respawn() -> void:
 	get_tree().paused = false
 	Game.full_restore()
-	Game.input_locked = false
+	Game.unlock_input("battle")
 	Audio.play_music(music)
 	player.revive(_spawn)
 	player.trail.clear()
@@ -298,16 +316,25 @@ func _snap_followers() -> void:
 func _build_nav() -> void:
 	var solid := {}
 	var f := FileAccess.open(map_file(), FileAccess.READ)
-	if f != null:
+	if f == null:
+		push_error("[FieldMap] 读不到地图文件: " + map_file())
+	else:
 		var row := 0
 		for line in f.get_as_text().split("\n"):
 			line = line.strip_edges()
 			if line == "" or line.begins_with("#"):
 				continue
-			for x in line.length():
+			if row >= map_size.y:
+				push_warning("[FieldMap] %s 的行数比地图尺寸 (%d 行) 多, 多出来的行被忽略" % [map_file(), map_size.y])
+				break
+			if line.length() != map_size.x:
+				push_warning("[FieldMap] %s 第 %d 行有 %d 格, 应为 %d 格" % [map_file(), row + 1, line.length(), map_size.x])
+			for x in mini(line.length(), map_size.x):
 				if SOLID_CHARS.contains(line[x]):
 					solid[Vector2i(x, row)] = true
 			row += 1
+		if row != map_size.y:
+			push_warning("[FieldMap] %s 只有 %d 行, 地图尺寸是 %d 行" % [map_file(), row, map_size.y])
 	for node in world.get_children():
 		if node.is_in_group("npc"):
 			solid[_cell_of(node.global_position)] = true

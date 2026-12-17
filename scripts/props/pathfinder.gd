@@ -12,6 +12,11 @@ var size := Vector2i.ZERO
 
 func setup(map_size: Vector2i, solid: Dictionary) -> void:
 	size = map_size
+	if map_size.x <= 0 or map_size.y <= 0:
+		push_error("[Pathfinder] 地图尺寸无效: %s" % str(map_size))
+		astar.region = Rect2i()
+		astar.update()
+		return
 	astar.region = Rect2i(Vector2i.ZERO, map_size)
 	astar.cell_size = Vector2(CELL, CELL)
 	astar.offset = Vector2(CELL * 0.5, CELL * 0.5)
@@ -44,8 +49,12 @@ func cell_to_world(c: Vector2i) -> Vector2:
 	return Vector2((c.x + 0.5) * CELL, (c.y + 0.5) * CELL)
 
 
+func is_in_bounds(c: Vector2i) -> bool:
+	return astar.is_in_boundsv(c)
+
+
 func is_solid(c: Vector2i) -> bool:
-	return astar.is_point_solid(c)
+	return not astar.is_in_boundsv(c) or astar.is_point_solid(c)
 
 
 ## 世界坐标所在的格是否可走
@@ -56,30 +65,20 @@ func is_free_world(p: Vector2) -> bool:
 
 ## 离 c 最近的可走格 (c 本身可走则原样返回)
 func nearest_free(c: Vector2i) -> Vector2i:
-	if not astar.is_point_solid(c):
-		return c
-	for r in range(1, 10):
-		var best := c
-		var best_d := INF
-		for dy in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if maxi(absi(dx), absi(dy)) != r:
-					continue
-				var n := c + Vector2i(dx, dy)
-				if not astar.is_in_boundsv(n) or astar.is_point_solid(n):
-					continue
-				var d := float(dx * dx + dy * dy)
-				if d < best_d:
-					best_d = d
-					best = n
-		if best_d < INF:
-			return best
-	return c
+	return _nearest_free(c, cell_to_world(c))
 
 
 ## 离世界坐标 p 最近的可走格 (p 所在格可走则原样返回)
 func nearest_free_near(p: Vector2) -> Vector2i:
-	var c := world_to_cell(p)
+	return _nearest_free(world_to_cell(p), p)
+
+
+## 越界的格先夹回地图内, 再一圈一圈往外找可走格 (按到 near 的距离取最近的)
+func _nearest_free(c: Vector2i, near: Vector2) -> Vector2i:
+	if not astar.is_in_boundsv(c):
+		if size == Vector2i.ZERO:
+			return c
+		c = c.clamp(Vector2i.ZERO, size - Vector2i.ONE)
 	if not astar.is_point_solid(c):
 		return c
 	for r in range(1, 10):
@@ -92,7 +91,7 @@ func nearest_free_near(p: Vector2) -> Vector2i:
 				var n := c + Vector2i(dx, dy)
 				if not astar.is_in_boundsv(n) or astar.is_point_solid(n):
 					continue
-				var d := cell_to_world(n).distance_squared_to(p)
+				var d := cell_to_world(n).distance_squared_to(near)
 				if d < best_d:
 					best_d = d
 					best = n
@@ -110,6 +109,8 @@ func find_path(from: Vector2, to: Vector2, exact_end := false) -> PackedVector2A
 	var b := world_to_cell(to)
 	var a_fixed := nearest_free(a)
 	var b_fixed := nearest_free_near(to)
+	if not astar.is_in_boundsv(a_fixed) or not astar.is_in_boundsv(b_fixed):
+		return PackedVector2Array()
 	var pts := astar.get_point_path(a_fixed, b_fixed)
 	if pts.is_empty():
 		return PackedVector2Array()

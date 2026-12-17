@@ -2,20 +2,11 @@ extends FieldMap
 ## 苍狼岭：野外刷怪地图。野兽四处游荡, 玩家靠近会追上来 (跑得比玩家慢, 能甩掉);
 ## 打赢得经验与铜钱, 击倒的野兽过一阵子在原地重生, 可以反复刷。打不过就回营地篝火歇息。
 ## 地图数据: data/wild_map.txt (由 tools/gen_wild.py 生成), 据点: data/wild_spawns.txt,
-## 敌人数值与编队: scripts/data/bestiary.gd。
+## 敌人数值、编队与地图表现 (立绘 / 警觉范围 / 游荡半径 / 重生秒数 / 速度): scripts/data/bestiary.gd。
 
 const MAP_SIZE := Vector2i(56, 40)
 const MONSTER_SCENE := preload("res://scenes/props/monster.tscn")
 const SPAWN_FILE := "res://data/wild_spawns.txt"
-## 各类据点的地图表现: 立绘 / 追击距离 / 游荡半径 / 重生秒数 / 游荡速度 / 追击速度
-const KINDS := {
-	"wolf": {"art": "wolf", "aggro": 150.0, "roam": 120.0, "respawn": 22.0, "speed": 34.0, "chase": 70.0},
-	"boar": {"art": "boar", "aggro": 130.0, "roam": 90.0, "respawn": 25.0, "speed": 26.0, "chase": 60.0},
-	"snake": {"art": "snake", "aggro": 110.0, "roam": 70.0, "respawn": 25.0, "speed": 22.0, "chase": 64.0},
-	"bandit": {"art": "bandit_boss", "aggro": 140.0, "roam": 60.0, "respawn": 40.0, "speed": 28.0, "chase": 66.0},
-	"bear": {"art": "bear", "aggro": 150.0, "roam": 70.0, "respawn": 60.0, "speed": 22.0, "chase": 56.0},
-	"tiger": {"art": "tiger", "aggro": 190.0, "roam": 80.0, "respawn": 90.0, "speed": 30.0, "chase": 78.0},
-}
 ## 区域名与范围 (格坐标): 走进去时顶部提示一下
 const ZONES := [
 	["营地", Rect2i(23, 30, 11, 8)],
@@ -73,7 +64,11 @@ func _process(delta: float) -> void:
 
 func _make_encounter(m: Mob) -> Dictionary:
 	# 杂兵数量 = 队伍人数, 所以这里要在开战那一刻才组装
-	return Bestiary.wild_pack(str(m.get_meta("kind", "wolf")), int(m.get_meta("level", 1)), Game.party.size())
+	var mon := m as Monster
+	if mon == null:
+		push_error("[Wild] 这不是荒野里的敌人: " + str(m))
+		return {}
+	return Bestiary.wild_pack(mon.kind, mon.level, Game.party.size())
 
 
 func _on_battle_won(_mob: Mob, _info: Dictionary) -> void:
@@ -92,30 +87,38 @@ func _read_spawns() -> void:
 	if f == null:
 		push_warning("读不到荒野据点表: " + SPAWN_FILE)
 		return
-	for line in f.get_as_text().split("\n"):
-		line = line.strip_edges()
+	var line_no := 0
+	for raw in f.get_as_text().split("\n"):
+		line_no += 1
+		var line := raw.strip_edges()
 		if line == "" or line.begins_with("#"):
 			continue
 		var p := line.split(" ", false)
-		if p.size() < 4 or not KINDS.has(p[0]):
+		var ok := p.size() >= 4 and Bestiary.WILD_KINDS.has(p[0]) and p[1].is_valid_int() \
+				and p[2].is_valid_int() and p[3].is_valid_int()
+		if not ok:
+			push_warning("%s 第 %d 行格式不对 (应为: 种类 等级 格x 格y), 已跳过: %s" % [SPAWN_FILE, line_no, line])
 			continue
 		_spawns.append([p[0], int(p[1]), int(p[2]), int(p[3])])
 
 
 func _spawn_monster(kind: String, level: int, cx: int, cy: int) -> void:
-	var k: Dictionary = KINDS[kind]
+	var k: Dictionary = Bestiary.WILD_KINDS[kind]
+	var cell := Vector2i(cx, cy)
+	if not nav.is_in_bounds(cell) or nav.is_solid(cell):
+		push_warning("%s: 据点 %s Lv.%d (%d, %d) 不在空地上, 已挪到最近的空地" % [SPAWN_FILE, kind, level, cx, cy])
 	var m: Monster = MONSTER_SCENE.instantiate()
-	m.art_id = k["art"]
+	m.kind = kind
+	m.level = level
+	m.art_id = str(k["art"])
 	m.roam = true
-	m.roam_radius = k["roam"]
-	m.aggro_range = k["aggro"]
-	m.move_speed = k["speed"]
-	m.chase_speed = k["chase"]
-	m.respawn_delay = k["respawn"]
-	m.tag = "%s Lv.%d" % [Bestiary.WILD_KINDS[kind][2], level]
-	m.set_meta("kind", kind)
-	m.set_meta("level", level)
+	m.roam_radius = float(k["roam"])
+	m.aggro_range = float(k["aggro"])
+	m.move_speed = float(k["speed"])
+	m.chase_speed = float(k["chase"])
+	m.respawn_delay = float(k["respawn"])
+	m.tag = "%s Lv.%d" % [str(k["label"]), level]
 	m.encounter = Bestiary.wild_pack(kind, level, Game.party.size())
-	m.position = nav.cell_to_world(nav.nearest_free(Vector2i(cx, cy)))
+	m.position = nav.cell_to_world(nav.nearest_free(cell))
 	m.nav = nav
 	world.add_child(m)

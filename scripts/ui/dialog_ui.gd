@@ -35,12 +35,19 @@ func is_open() -> bool:
 
 func open(lines: Array, speaker := "", face := "") -> void:
 	if lines.is_empty():
+		# 没有台词就不弹对话框了, 但"说完之后要做的事"照常执行
+		Game.run_after_dialog()
 		return
+	if _open:
+		# 上一段话还没说完就来了新的: 直接顶掉, 不重复上锁
+		if _tw != null:
+			_tw.kill()
+	else:
+		Game.lock_input("dialog")
 	_lines = lines
 	_index = 0
 	_open = true
 	visible = true
-	Game.input_locked = true
 	_tag.text = speaker
 	_tag.visible = speaker != ""
 	if is_instance_valid(_face):
@@ -70,9 +77,15 @@ func advance() -> void:
 
 
 func close() -> void:
+	if not _open:
+		return      # 已经关过了: 不重复触发"说完之后要做的事"
 	_open = false
 	visible = false
-	Game.input_locked = false
+	if _tw != null:
+		_tw.kill()
+		_tw = null
+	_typing = false
+	Game.unlock_input("dialog")
 	closed.emit()
 	Game.run_after_dialog()
 

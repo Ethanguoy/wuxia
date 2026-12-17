@@ -27,7 +27,11 @@ static var _cache := {}
 
 static func tex(sub: String) -> Texture2D:
 	if not _cache.has(sub):
-		_cache[sub] = load(DIR + sub)
+		var path := DIR + sub
+		if not ResourceLoader.exists(path):
+			push_error("[UI] 缺少界面贴图: " + path)
+			return null
+		_cache[sub] = load(path)
 	return _cache[sub]
 
 
@@ -172,8 +176,12 @@ static func bar(kind: String, size := Vector2(96, 16)) -> TextureProgressBar:
 	var b := TextureProgressBar.new()
 	b.nine_patch_stretch = false
 	b.fill_mode = TextureProgressBar.FILL_LEFT_TO_RIGHT
-	b.texture_under = tex("bars/frame_%dx%d.png" % [size.x, size.y])
-	b.texture_progress = tex("bars/fill_%s_%dx%d.png" % [BAR_KINDS[kind], size.x, size.y])
+	var under := "bars/frame_%dx%d.png" % [size.x, size.y]
+	var fill := "bars/fill_%s_%dx%d.png" % [BAR_KINDS.get(kind, kind), size.x, size.y]
+	if not ResourceLoader.exists(DIR + under) or not ResourceLoader.exists(DIR + fill):
+		push_error("[UI] 缺少血条贴图 (类型 %s, 尺寸 %s): 现有尺寸 %s" % [kind, str(size), str(BAR_SIZES)])
+	b.texture_under = tex(under)
+	b.texture_progress = tex(fill)
 	b.texture_progress_offset = Vector2(maxf(1.0, roundf(size.x / 48.0)), maxf(2.0, roundf(size.y / 4.0)))
 	b.custom_minimum_size = size
 	b.size = size
@@ -201,7 +209,7 @@ static func avatar(face: String, px := 2) -> Control:
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(inner)
 	var pic := TextureRect.new()
-	pic.texture = load(face)
+	pic.texture = _picture(face, "头像")
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -218,13 +226,21 @@ static func slot(icon: String, px := 2) -> Panel:
 	p.custom_minimum_size = Vector2(20, 20) * px
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pic := TextureRect.new()
-	pic.texture = load(icon)
+	pic.texture = _picture(icon, "图标")
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(pic)
 	return p
+
+
+## 读一张头像 / 图标; 文件缺失时报错并返回 null (框还在, 只是里面是空的)
+static func _picture(path: String, what: String) -> Texture2D:
+	if path == "" or not ResourceLoader.exists(path):
+		push_error("[UI] 缺少%s: %s" % [what, path])
+		return null
+	return load(path)
 
 
 ## 八卦小图标 (15x15): 做属性行前的装饰, index 1-6

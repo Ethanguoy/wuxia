@@ -1,14 +1,18 @@
 extends Node
 ## 开发用自检：新手村主线 + 回合制战斗 + 存档/商店 + 荒野"苍狼岭"刷怪地图, 并截图。
 ## 运行: 设好 WUXIA_SHOTS=<截图目录> 后  godot --path . res://tools/dev/battle_runner.tscn
+##       (无头模式 --headless 下不截图, 只跑断言)
 ## 存档写到 user://save_selftest.json (不碰玩家的存档), 跑完会删掉。
 ## 随机数固定了种子, 所以每一步的胜负是确定的。
+## 退出码: 0 = 全部通过, 1 = 有失败项, 2 = 超时 (卡在某一步)。
 
 const FAST := 4.0   ## 快进战斗时的引擎时间倍率
+const TIMEOUT := 600.0   ## 整套自检的总时限 (秒, 真实时间)
 
 var _out: String = OS.get_environment("WUXIA_SHOTS")
 var _map: Node2D
 var _fails: Array[String] = []
+var _stage := "启动"      ## 跑到哪一步了 (超时时打印出来, 方便定位)
 
 
 func _ready() -> void:
@@ -16,10 +20,12 @@ func _ready() -> void:
 		_out = OS.get_user_data_dir().path_join("shots_battle")
 	DirAccess.make_dir_recursive_absolute(_out)
 	seed(20261116)
+	BattleUI.rng_seed = 20261116     # 战斗里的随机数也固定: 每场战斗的结果都可复现
 	Game.reset()
 	Game.delete_save()
 	_map = (load("res://scenes/village.tscn") as PackedScene).instantiate()
 	add_child(_map)
+	_watchdog(TIMEOUT)
 	_run()
 
 
@@ -28,9 +34,29 @@ func _wait(sec: float) -> void:
 
 
 func _shot(shot_name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return      # 无头模式没有画面, frame_post_draw 永远不会触发
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_out, shot_name])
 	print("[shot] ", shot_name)
+
+
+## 总时限: 哪一步卡住了也会自己退出并报失败, 不会一直占着机器
+func _watchdog(sec: float) -> void:
+	await get_tree().create_timer(sec, true, false, true).timeout
+	print("[result] 超时: 自检超过 %d 秒还没跑完, 卡在: %s" % [int(sec), _stage])
+	get_tree().quit(2)
+
+
+func _write_text(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+		f.close()
+
+
+func _kind_of(m: Mob) -> String:
+	return (m as Monster).kind if m is Monster else ""
 
 
 func _key(code: Key, pressed: bool) -> void:
@@ -48,15 +74,16 @@ func _tap(code: Key) -> void:
 	await _wait(0.05)
 
 
-## 真实鼠标点击。pos 是逻辑坐标 (640x360); 注入的事件按窗口像素算, 所以要乘上缩放
+## 真实鼠标点击。pos 是逻辑坐标 (640x360); 注入的事件按窗口像素算, 所以要过一遍视口到窗口的变换
+## (窗口模式是 2 倍放大; 无头模式的窗口只有 64x64, 还带上下留边, 只乘缩放会点偏)
 func _click(pos: Vector2) -> void:
-	var k := Vector2(DisplayServer.window_get_size()) / get_viewport().get_visible_rect().size
+	var xf := get_viewport().get_final_transform()
 	for pressed in [true, false]:
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = pressed
-		e.position = pos * k
-		e.global_position = pos * k
+		e.position = xf * pos
+		e.global_position = xf * pos
 		Input.parse_input_event(e)
 		await _wait(0.06)
 
@@ -227,8 +254,11 @@ func _run() -> void:
 	var p: Player = _map.player
 	await _wait(1.0)
 	await _shot("b01_village")
+	_stage = "鲁棒性用例"
+	await _run_robustness()
 
 	# ================= 新手村: 主线推进到"清剿恶徒" =================
+	_stage = "新手村主线"
 	_check("任务箭头指向画面外的村长", _map.hud._arrow.visible)
 	Game.stage = Game.Stage.HIT_DUMMY
 	Game.dummies_hit = 0
@@ -255,6 +285,7 @@ func _run() -> void:
 	_check("队伍只有主角一人", Game.party.size() == 1)
 
 	# ================= 第一处: 单人开战 =================
+	_stage = "第一处战斗"
 	await _approach()
 	var ui := _ui()
 	_check("靠近恶徒自动开战", ui.is_open() and get_tree().paused)
@@ -304,6 +335,7 @@ func _run() -> void:
 	await _shot("b03_party_follow")
 
 	# ================= 第二处: 3 人队伍对 3 个敌人 =================
+	_stage = "第二处战斗"
 	# 下面几回合是演示 (选目标 / 吃金创药 / 超时), 会白白浪费出手; 先临时把全队气血上限调高, 免得演示到一半打输
 	var hp_backup: Array = []
 	for m in Game.party:
@@ -403,6 +435,7 @@ func _run() -> void:
 	_check("升级得到 2 个可分配点", Game.hero().points == 2 and Game.unspent_points() == 6)
 
 	# ================= 队伍面板: 加点 =================
+	_stage = "队伍面板"
 	await _tp(Vector2(700, 560))
 	await _tap(KEY_C)
 	await _wait(0.4)
@@ -523,6 +556,7 @@ func _run() -> void:
 	_check("读档后回到村庄", Game.scene == Game.SCENE_VILLAGE)
 
 	# ================= 商店 =================
+	_stage = "商店"
 	var smith: NPC = _map.get_node("World/Smith")
 	await _tp(smith.get_stand_point())
 	smith.interact(p)
@@ -547,6 +581,7 @@ func _run() -> void:
 	_check("Esc 关闭商店并恢复输入", not _map.hud.is_shop_open() and not Game.input_locked)
 
 	# ================= 村北山道口 -> 荒野 =================
+	_stage = "山道口传送"
 	var portal: Portal = _map.get_node("World/WildPortal")
 	await _tp(portal.get_stand_point())
 	await _wait(0.5)
@@ -560,6 +595,7 @@ func _run() -> void:
 
 
 func _run_wild() -> void:
+	_stage = "荒野"
 	var p: Player = _map.player
 	var hud = _map.hud
 	await _wait(1.0)
@@ -568,7 +604,7 @@ func _run_wild() -> void:
 	_check("荒野生成了全部据点", mobs.size() == 21)
 	var all_meta := true
 	for m in mobs:
-		if not m.has_meta("kind") or not m.has_meta("level") or m.encounter.is_empty():
+		if _kind_of(m) == "" or (m as Monster).level < 1 or m.encounter.is_empty():
 			all_meta = false
 	_check("每个据点都带种类与等级", all_meta)
 	_check("地图尺寸 56x40", _map.map_size == Vector2i(56, 40))
@@ -584,10 +620,11 @@ func _run_wild() -> void:
 	await _shot("w02_wild_meadow")
 
 	# ---- 靠近山狼: 追击 -> 开战 ----
+	_stage = "狼群"
 	var wolf: Mob = null
 	var best := INF
 	for m in _enemies():
-		if m.get_meta("kind") == "wolf":
+		if _kind_of(m) == "wolf":
 			var d := m.global_position.distance_to(p.global_position)
 			if d < best:
 				best = d
@@ -616,6 +653,7 @@ func _run_wild() -> void:
 	_check("倒地后不再显示", is_instance_valid(wolf) and not wolf.visible)
 
 	# ---- 重生 ----
+	_stage = "重生"
 	await _tp(_map._spawn)
 	wolf._respawn_left = 0.1
 	await _wait(0.6)
@@ -623,9 +661,10 @@ func _run_wild() -> void:
 			and wolf.global_position.distance_to(wolf.home) < 2.0 and wolf.is_in_group("enemy"))
 
 	# ---- 越级挑战白虎: 力竭 -> 回营地 ----
+	_stage = "白虎"
 	var tiger: Mob = null
 	for m in _enemies():
-		if m.get_meta("kind") == "tiger":
+		if _kind_of(m) == "tiger":
 			tiger = m
 	await _tp(tiger.global_position + Vector2(0, 36))
 	for i in 40:
@@ -655,6 +694,7 @@ func _run_wild() -> void:
 	_check("没有损失击倒数", Game.kills == kills0 + 1)
 
 	# ---- 营地: 篝火 / 猎户 ----
+	_stage = "营地"
 	var fire: Campfire = _map.get_node("World/Campfire")
 	await _tp(fire.get_stand_point())
 	await _wait(0.6)
@@ -676,12 +716,107 @@ func _run_wild() -> void:
 	_check("关闭商店后恢复输入", not hud.is_shop_open() and not Game.input_locked)
 
 	# ---- 存档记着在荒野, 回村 ----
+	_stage = "回村"
 	_check("存档记着当前地图", Game.checkpoint() and Game.scene == Game.SCENE_WILD)
 	var back: Portal = _map.get_node("World/Portal")
 	await _tp(back.get_stand_point())
 	await _leave(back.interact.bind(p))
 	_check("营地传送口回到青石村", _map != null and _map.name == "Village")
 	_finish()
+
+
+## 鲁棒性用例: 故意喂坏数据 / 坏存档, 确认游戏不会崩、不会卡死、不会把玩家锁在输入锁里。
+## 这些用例会触发报错日志, 所以临时关掉引擎的错误打印; 跑完把状态恢复成开局。
+func _run_robustness() -> void:
+	var quiet := Engine.print_error_messages
+	Engine.print_error_messages = false
+	# ---- 数据表 ----
+	_check("角色 / 商店 / 场景数据自检通过", Game.validate_data().is_empty())
+	_check("敌人 / 据点数据自检通过", Bestiary.validate().is_empty())
+	# ---- 输入锁 ----
+	Game.clear_input_locks()
+	Game.lock_input("a")
+	Game.lock_input("b")
+	Game.unlock_input("a")
+	_check("输入锁按令牌各自计数", Game.input_locked)
+	Game.unlock_input("b")
+	_check("全部放手后恢复输入", not Game.input_locked)
+	# ---- 敌人数据 ----
+	_check("未知物种不会崩", Bestiary.make_enemy("不存在的物种", 1).is_empty())
+	_check("未知据点不会崩", Bestiary.wild_pack("不存在的据点", 1, 3).is_empty())
+	_check("空遭遇被判定为无效", not Bestiary.is_valid_encounter({}))
+	var dirty := {"title": 123, "bg": "res://没有这张图.png", "exp": -10, "enemies": [
+			{"max_hp": 999999, "hp": -5, "atk": "abc", "spd": -3, "level": 9999}, "垃圾条目", {"max_hp": 0}]}
+	var clean := Bestiary.sanitize_encounter(dirty)
+	var e0: Dictionary = clean["enemies"][0] if not clean.is_empty() else {}
+	_check("坏遭遇被修正成一份合法遭遇", Bestiary.is_valid_encounter(clean) and (clean["enemies"] as Array).size() == 1
+			and int(e0.get("max_hp", 0)) == Bestiary.STAT_CAP and int(e0.get("hp", 0)) >= 1
+			and int(e0.get("spd", 0)) >= 1 and str(clean["bg"]) == Bestiary.BG_ARENA)
+	_check("编队人数有上限", (Bestiary.wild_pack("wolf", 1, 99)["enemies"] as Array).size() == Bestiary.MAX_PACK)
+	# ---- 战斗面板 ----
+	var was_paused := get_tree().paused
+	_check("战斗面板拒绝无效遭遇", not _map.hud._battle.open({}) and not _map.hud._battle.is_open())
+	_check("拒绝后不暂停、不锁输入", get_tree().paused == was_paused and not Game.input_locked)
+	# ---- 商店 / 队伍 / 美术 ----
+	_check("买不存在的东西会失败而不是崩", not bool(Game.buy("不存在").get("ok", true)) and Game.coins == 0)
+	_check("不存在的队友入队返回空", Game.add_member("不存在的人") == null and Game.party.size() == 1)
+	_check("非法美术种类不会崩", Game.art("hero", "不存在") == "")
+	# ---- 寻路 ----
+	_check("越界的格子会夹回地图内", _map.nav.is_in_bounds(_map.nav.nearest_free(Vector2i(-50, -50)))
+			and _map.nav.is_in_bounds(_map.nav.nearest_free(Vector2i(9999, 9999))))
+	_check("没初始化过的寻路器不出错", Pathfinder.new().find_path(Vector2.ZERO, Vector2(100, 100)).is_empty())
+	# ---- 场景切换 ----
+	Game.goto_scene("res://scenes/没有这个场景.tscn")
+	await _wait(0.2)
+	_check("切换到不存在的场景被拒绝且不锁输入", not Game.input_locked and is_instance_valid(_map))
+	# ---- 存档 ----
+	var path := Game.save_path
+	var bak := path + Game.SAVE_BACKUP_SUFFIX
+	var tmp := path + Game.SAVE_TEMP_SUFFIX
+	Game.coins = 77
+	Game.checkpoint()
+	Game.coins = 88
+	Game.checkpoint()
+	_check("存档写入后留有备份、不留临时文件", FileAccess.file_exists(path) and FileAccess.file_exists(bak)
+			and not FileAccess.file_exists(tmp))
+	_write_text(path, "{ 这不是 JSON")
+	_check("主存档损坏时自动改读备份", Game.load_game() and Game.coins == 77)
+	var healed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	_check("读备份后把备份扶正为主存档", typeof(healed) == TYPE_DICTIONARY
+			and int((healed as Dictionary).get("coins", -1)) == 77 and FileAccess.file_exists(bak))
+	Game.in_game = true
+	Game.coins = 66
+	Game.checkpoint()        # 再存一次, 让备份里也有一份好档
+	_write_text(path, "{ 也不是 JSON")
+	_write_text(bak, "[1, 2, 3]")
+	_check("两份都坏了: 读档失败且原文件保留", not Game.load_game()
+			and FileAccess.get_file_as_string(path) == "{ 也不是 JSON")
+	Game.in_game = true
+	Game.coins = 55
+	Game.checkpoint()
+	var newer := FileAccess.get_file_as_string(path).replace("\"version\": %d" % Game.SAVE_VERSION,
+			"\"version\": %d" % (Game.SAVE_VERSION + 1))
+	_write_text(path, newer)
+	_write_text(bak, newer)
+	Game.coins = 0
+	_check("版本更新的存档被拒绝且不被覆盖", not Game.load_game() and Game.coins == 0
+			and FileAccess.get_file_as_string(path) == newer)
+	var bad := {"version": Game.SAVE_VERSION, "scene": Game.SCENE_WILD, "stage": 999, "coins": -50, "items": 1e12,
+			"party": [{"id": "hero", "level": 999, "max_hp": -5, "hp": 999999, "atk": "abc", "spd": 0},
+					{"id": "查无此人", "level": 3}, "垃圾"],
+			"upgrades": {"atk": -3}}
+	_write_text(path, JSON.stringify(bad))
+	var ok := Game.load_game()
+	var h := Game.hero()
+	_check("坏数值的存档能读且被夹回范围", ok and Game.stage == Game.Stage.DONE and Game.coins == 0
+			and Game.items == Game.COUNT_CAP and Game.party.size() == 1 and h.level == Game.MAX_LEVEL
+			and h.max_hp == 1 and h.hp == 1 and h.spd == 1 and int(Game.upgrades.get("atk", -1)) == 0
+			and Game.scene == Game.SCENE_WILD)
+	# ---- 收尾: 恢复成开局状态 ----
+	Game.reset()
+	Game.in_game = true
+	Game.delete_save()
+	Engine.print_error_messages = quiet
 
 
 func _finish() -> void:

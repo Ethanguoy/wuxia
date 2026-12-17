@@ -7,22 +7,32 @@ extends RefCounted
 const SCALE := 0.5   ## 图片是显示尺寸的 2 倍, 2x 窗口下正好 1:1 清晰
 
 
-## 给 Sprite2D 换上某个角色的小人贴图, 返回显示高度 (像素)
+## 给 Sprite2D 换上某个角色的小人贴图, 返回显示高度 (像素; 贴图缺失时为 0)
 static func setup(sprite: Sprite2D, art_id: String) -> float:
-	var tex: Texture2D = load(Game.art(art_id, "sprite"))
+	var tex := _tex(art_id)
 	sprite.texture = tex
 	sprite.hframes = 1
 	sprite.vframes = 1
 	sprite.frame = 0
 	sprite.scale = Vector2(SCALE, SCALE)
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.position = Vector2(0, -tex.get_height() * SCALE * 0.5)
-	return tex.get_height() * SCALE
+	var h := tex.get_height() * SCALE if tex != null else 0.0
+	sprite.position = Vector2(0, -h * 0.5)
+	return h
 
 
 static func height(art_id: String) -> float:
-	var tex: Texture2D = load(Game.art(art_id, "sprite"))
-	return tex.get_height() * SCALE
+	var tex := _tex(art_id)
+	return tex.get_height() * SCALE if tex != null else 0.0
+
+
+## 读地图小人贴图; 文件缺失时报错并返回 null (调用方照常运行, 只是看不见这个人)
+static func _tex(art_id: String) -> Texture2D:
+	var path := Game.art(art_id, "sprite")
+	if path == "" or not ResourceLoader.exists(path):
+		push_error("[Figure] 找不到地图小人贴图: %s" % art_id)
+		return null
+	return load(path)
 
 
 ## 原地呼吸 (站着) 或上下颠簸 + 轻微摇摆 (走路)

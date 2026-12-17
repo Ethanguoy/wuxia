@@ -2,6 +2,9 @@ extends Node
 ## 开发用：自动跑一遍 启动界面 -> 序章 -> 新手村主线，并截图。
 ## 运行: godot --path . res://tools/dev/shot_runner.tscn
 ## 截图输出到环境变量 WUXIA_SHOTS 指定的目录 (没设就放 user://shots/)
+## 无头模式 (--headless) 下不截图, 只在日志里打印每一步的结果; 超过 300 秒会自己退出。
+
+const TIMEOUT := 300.0
 
 var _out: String = OS.get_environment("WUXIA_SHOTS")
 
@@ -15,6 +18,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	_menu = (load("res://scenes/start_menu.tscn") as PackedScene).instantiate()
 	add_child(_menu)
+	_watchdog(TIMEOUT)
 	_run()
 
 
@@ -23,9 +27,18 @@ func _wait(sec: float) -> void:
 
 
 func _shot(shot_name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return      # 无头模式没有画面, frame_post_draw 永远不会触发
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_out, shot_name])
 	print("[shot] ", shot_name)
+
+
+## 总时限: 卡住了也会自己退出
+func _watchdog(sec: float) -> void:
+	await get_tree().create_timer(sec, true, false, true).timeout
+	print("[test] 超时: 超过 %d 秒还没跑完" % int(sec))
+	get_tree().quit(2)
 
 
 func _close_dialog() -> void:

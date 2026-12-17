@@ -87,8 +87,10 @@ func _nearest_in_group(group: String) -> Variant:
 		var node := n as Node2D
 		if node == null:
 			continue
-		if group == "enemy" and (n as Mob).is_dead:
-			continue
+		if group == "enemy":
+			var mob := n as Mob
+			if mob == null or mob.is_dead:
+				continue
 		var d := node.global_position.distance_squared_to(player.global_position)
 		if d < best_d:
 			best_d = d

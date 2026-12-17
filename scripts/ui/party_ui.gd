@@ -1,145 +1,167 @@
 class_name PartyUI
-extends Control
-## 队伍面板（羊皮纸 + 头像框）：查看全队属性, 把升级得到的点数加到 生命 / 武力 / 法力 / 速度 上。
+extends PanelBase
+## 队伍面板：左侧是全队名单（阵上 / 待命），右侧是选中角色的属性、加点、武技、装备与上阵调整。
 
 const ATTRS := [["hp", "生命"], ["atk", "武力"], ["mp", "法力"], ["spd", "速度"]]
 
+var _sel := "hero"
 var _list: VBoxContainer
-var _paused_tree := false      ## 树是不是被这个面板暂停的 (关面板时只解除自己造成的暂停)
+var _detail: VBoxContainer
 
 
-func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	visible = false
-	_build()
+func title() -> String:
+	return "队  伍"
 
 
-func toggle() -> void:
-	visible = not visible
-	if visible:
-		_paused_tree = not get_tree().paused
-		get_tree().paused = true
-		Audio.play_sfx("ui_click", -4.0)
-		refresh()
-	elif _paused_tree:
-		get_tree().paused = false
-		_paused_tree = false
+func _build(body: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	body.add_child(row)
+	var sc := PanelBase.scroll(Vector2(160, 252))
+	_list = sc[1]
+	row.add_child(sc[0])
+	_detail = VBoxContainer.new()
+	_detail.custom_minimum_size = Vector2(368, 252)
+	_detail.add_theme_constant_override("separation", 4)
+	row.add_child(_detail)
+	Game.party_changed.connect(func() -> void:
+		if visible:
+			refresh())
 
 
 func refresh() -> void:
-	for c in _list.get_children():
-		_list.remove_child(c)
-		c.queue_free()
-	for m in Game.party:
-		_list.add_child(_member_card(m))
+	PanelBase.clear(_list)
+	PanelBase.clear(_detail)
+	var m := Game.member(_sel)
+	if m == null:
+		_sel = "hero"
+		m = Game.member("hero")
+	if m == null:
+		return
+	for who in Game.all_members():
+		var on := Game.party.has(who)
+		var b := UI.button("%s%s Lv.%d %s" % ["▶" if who.id == _sel else "  ", who.name, who.level, "阵上" if on else "待命"],
+				11, Vector2(152, 22))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(_pick.bind(who.id))
+		_list.add_child(b)
+	_build_detail(m)
 
 
-func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.5)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+func _pick(id: String) -> void:
+	_sel = id
+	refresh()
 
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
 
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.parchment(14))
-	center.add_child(panel)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
-	panel.add_child(col)
-
-	# 标题行: 牌匾 + 右上角关闭按钮
+func _build_detail(m: Game.Member) -> void:
+	# 头像 + 名字 / 等级 / 经验
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
-	col.add_child(head)
-	var title := UI.plaque("队  伍", 18)
-	head.add_child(title)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(spacer)
-	var close_x := UI.icon_button("close", 2)
-	close_x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close_x.pressed.connect(toggle)
-	head.add_child(close_x)
+	_detail.add_child(head)
+	head.add_child(UI.avatar(Game.art(m.id, "face"), 1))
+	var who := VBoxContainer.new()
+	who.add_theme_constant_override("separation", 0)
+	who.add_child(UI.label("%s  Lv.%d" % [m.name, m.level], 15, UI.SEAL_RED, true))
+	var exp_text := "已满级" if m.level >= Game.MAX_LEVEL else "经验 %d / %d" % [m.exp, m.exp_needed()]
+	who.add_child(UI.label(exp_text, 11, UI.INK_SOFT))
+	head.add_child(who)
 
-	var sub := UI.label("每升一级得 %d 点可分配点 · 每点：生命 +%d　武力 +%d　法力 +%d　速度 +%d" % [
-			Game.POINTS_PER_LEVEL, Game.GAIN_HP, Game.GAIN_ATK, Game.GAIN_MP, Game.GAIN_SPD], 10, UI.INK_SOFT)
-	col.add_child(sub)
-
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 4)
-	col.add_child(_list)
-
-	var hint := UI.label("按 C 或点右上角 ✕ 关闭", 10, UI.INK_SOFT)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(hint)
-
-
-func _member_card(m: Game.Member) -> Control:
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.nine("slots/item_slot.png", 5, 6))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	card.add_child(row)
-
-	# 头像框
-	row.add_child(UI.avatar(Game.art(m.id, "face"), 2))
-
-	var info := VBoxContainer.new()
-	info.add_theme_constant_override("separation", 0)
-	info.custom_minimum_size = Vector2(150, 0)
-	row.add_child(info)
-	var nm := HBoxContainer.new()
-	nm.add_theme_constant_override("separation", 6)
-	info.add_child(nm)
-	nm.add_child(UI.label("%s  Lv.%d" % [m.name, m.level], 13, UI.SEAL_RED, true))
-	var xp := UI.label("经验 %d / %d" % [m.xp, m.exp_needed()], 10, UI.INK_SOFT)
-	xp.size_flags_vertical = Control.SIZE_SHRINK_END
-	nm.add_child(xp)
-	info.add_child(UI.label("武技  %s" % m.skill_name, 11, UI.TEAL))
-	var pts := UI.label("可分配点  %d" % m.points, 11, UI.SEAL_RED if m.points > 0 else UI.INK_SOFT)
-	pts.name = "Points"
-	info.add_child(pts)
-
+	# 属性 (有可加点时多出 + 号)
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 3)
-	row.add_child(grid)
-	for a in ATTRS:
-		var key: String = a[0]
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 2)
+	_detail.add_child(grid)
+	var entries := [
+		["生命", "%d / %d" % [m.hp, Game.max_hp_of(m)], "hp"],
+		["法力", "%d / %d" % [m.mp, Game.max_mp_of(m)], "mp"],
+		["武力", str(Game.atk_of(m)), "atk"],
+		["防御", str(Game.def_of(m)), ""],
+		["速度", str(Game.spd_of(m)), "spd"],
+		["暴击", "%d%%" % Game.crit_of(m), ""],
+	]
+	for e: Array in entries:
 		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 4)
-		cell.custom_minimum_size = Vector2(126, 0)
-		cell.add_child(UI.gem(1 + ATTRS.find(a), 1))
-		var text := ""
-		match key:
-			"hp":
-				text = "生命  %d / %d" % [m.hp, m.max_hp]
-			"atk":
-				text = "武力  %d" % Game.atk_of(m)
-				if m.id == "hero" and Game.has_sword:
-					text += "（含青锋剑 +%d）" % Game.SWORD_ATK
-			"mp":
-				text = "法力  %d / %d" % [m.mp, m.max_mp]
-			"spd":
-				text = "速度  %d" % m.spd
-		var l := UI.label(text, 11, UI.INK)
-		l.custom_minimum_size = Vector2(84, 0)
-		cell.add_child(l)
-		var plus := UI.button("+", 12, Vector2(22, 20))
-		plus.name = "Plus_%s_%s" % [m.id, key]
-		plus.disabled = m.points <= 0
-		plus.pressed.connect(func() -> void:
-			Game.allocate(m, key)
-			Audio.play_sfx("coin", -10.0)
-			refresh())
-		cell.add_child(plus)
+		cell.add_theme_constant_override("separation", 3)
+		cell.add_child(UI.label(str(e[0]), 11, UI.INK_SOFT))
+		cell.add_child(UI.label(str(e[1]), 12, UI.INK))
+		if str(e[2]) != "" and m.points > 0:
+			var plus := UI.button("+", 11, Vector2(18, 16))
+			plus.pressed.connect(_add_point.bind(m, str(e[2])))
+			cell.add_child(plus)
 		grid.add_child(cell)
-	return card
+	if m.points > 0:
+		_detail.add_child(UI.label("有 %d 点可以加" % m.points, 11, UI.TEAL))
+
+	# 装备
+	var gear_row := HBoxContainer.new()
+	gear_row.add_theme_constant_override("separation", 6)
+	_detail.add_child(gear_row)
+	for slot: String in Items.SLOTS:
+		var uid := int(m.equip.get(slot, 0))
+		var inst := Game.gear_by_uid(uid)
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 3)
+		cell.add_child(UI.label(str(Items.SLOT_NAMES[slot]), 10, UI.INK_SOFT))
+		if inst.is_empty():
+			cell.add_child(UI.label("空", 11, UI.INK_SOFT))
+		else:
+			var gid := str(inst["id"])
+			cell.add_child(PanelBase.item_icon(gid, 16))
+			var plus := int(inst.get("plus", 0))
+			cell.add_child(UI.label(Items.name_of(gid) + ("+%d" % plus if plus > 0 else ""), 11, Items.rarity_color(gid)))
+		gear_row.add_child(cell)
+	var bag := UI.button("行囊", 10, Vector2(44, 18))
+	bag.pressed.connect(func() -> void:
+		if is_instance_valid(Game.hud):
+			Game.hud.open_bag("gear"))
+	gear_row.add_child(bag)
+
+	# 武技
+	_detail.add_child(UI.label("武技", 12, UI.SEAL_RED, true))
+	var learned := Game.skills_of(m)
+	if learned.is_empty():
+		_detail.add_child(UI.label("（还没学会武技）", 10, UI.INK_SOFT))
+	for s: Dictionary in learned:
+		var cost := int(s.get("cost", 0))
+		var line := "%s%s  %s" % [str(s.get("name", "")), "（耗蓝 %d）" % cost if cost > 0 else "", str(s.get("desc", ""))]
+		_detail.add_child(PanelBase.wrap_label(line, 10, UI.INK, 360.0))
+	var nxt := Skills.next_learn(m.id, m.level)
+	if not nxt.is_empty():
+		_detail.add_child(UI.label("下一招：%d 级学会「%s」" % [int(nxt["level"]), str(nxt["name"])], 10, UI.INK_SOFT))
+
+	# 上阵调整
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 6)
+	acts.alignment = BoxContainer.ALIGNMENT_CENTER
+	_detail.add_child(acts)
+	var on := Game.party.has(m)
+	var toggle := UI.button("下阵" if on else "上阵", 11, Vector2(64, 20))
+	toggle.disabled = (m.id == "hero") or (not on and Game.party.size() >= Game.MAX_ACTIVE)
+	toggle.pressed.connect(_set_active.bind(m.id, not on))
+	acts.add_child(toggle)
+	var up := UI.button("前移", 11, Vector2(64, 20))
+	up.disabled = not on or Game.party[0] == m
+	up.pressed.connect(_move.bind(m.id, -1))
+	acts.add_child(up)
+	var down := UI.button("后移", 11, Vector2(64, 20))
+	down.disabled = not on or Game.party[Game.party.size() - 1] == m
+	down.pressed.connect(_move.bind(m.id, 1))
+	acts.add_child(down)
+	acts.add_child(UI.label("阵上最多 %d 人，排在前面的是队长" % Game.MAX_ACTIVE, 10, UI.INK_SOFT))
+
+
+func _add_point(m: Game.Member, attr: String) -> void:
+	Game.allocate(m, attr)
+	refresh()
+
+
+func _set_active(id: String, on: bool) -> void:
+	if not Game.set_active(id, on):
+		Audio.play_sfx("ui_move", -4.0)
+	refresh()
+
+
+func _move(id: String, delta: int) -> void:
+	Game.move_in_party(id, delta)
+	refresh()

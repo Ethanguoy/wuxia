@@ -47,6 +47,12 @@ class PixelIcon extends Control:
 
 
 ## 图标字符画 (14 列)
+const ICON_BAG := ["..##########..", ".#oooooooooo#.", ".#o#oooooo#o#.", ".#oooooooooo#.", ".#o#oooooo#o#.",
+	".#oooooooooo#.", ".#o#oooooo#o#.", ".#oooooooooo#.", "..##########..", "..............", "..............", ".............."]
+const ICON_QUEST := ["..##########..", ".#oooooooooo#.", ".#oo####oooo#.", ".#oooooooooo#.", ".#oooo####oo#.",
+	".#oooooooooo#.", ".#oo####oooo#.", ".#oooooooooo#.", "..##########..", "..............", "..............", ".............."]
+const ICON_MAP := ["..##########..", ".#oooo##oooo#.", ".#ooo####ooo#.", ".#oo######oo#.", ".#ooo####ooo#.",
+	".#oooo##oooo#.", ".#oo######oo#.", ".#oooooooooo#.", "..##########..", "..............", "..............", ".............."]
 const ICON_PARTY := ["..............", "...###..###...", "..#####.#####.", "..#####.#####.", "...###..###...",
 		"..............", ".....####.....", "....######....", "...########...", "...########...", ".............."]
 const ICON_HERO := ["......##......", ".....####.....", "....######....", "....######....", "....##oo##....",
@@ -84,6 +90,11 @@ var _dialog: DialogUI
 var _pause: PauseMenu
 var _battle: BattleUI
 var _party: PartyUI
+var _bag: BagUI
+var _quests: QuestUI
+var _world_map: WorldMapUI
+var _challenge: ChallengeUI
+var _panels: Array[PanelBase] = []   ## 队伍 / 行囊 / 任务 / 舆图 / 试炼: 同时只开一个
 var _shop: ShopUI
 var _confirm: ConfirmUI
 var _defeat_open := false
@@ -122,6 +133,16 @@ func _ready() -> void:
 	root.add_child(_battle)
 	_party = PartyUI.new()
 	root.add_child(_party)
+	_bag = BagUI.new()
+	root.add_child(_bag)
+	_quests = QuestUI.new()
+	root.add_child(_quests)
+	_world_map = WorldMapUI.new()
+	root.add_child(_world_map)
+	_challenge = ChallengeUI.new()
+	root.add_child(_challenge)
+	_challenge.challenge.connect(_on_challenge)
+	_panels = [_party, _bag, _quests, _world_map, _challenge]
 	_shop = ShopUI.new()
 	root.add_child(_shop)
 	_shop.closed.connect(func() -> void: Game.unlock_input("shop"))
@@ -160,9 +181,146 @@ func open_battle(enc: Dictionary) -> BattleUI:
 
 
 ## 打开商店 (对话结束后由 NPC 调用)
-func open_shop(title := "杂货铺") -> void:
+func open_shop(title := "杂货铺", shop_id := "smith") -> void:
 	Game.lock_input("shop")
-	_shop.open(title)
+	_shop.open(title, shop_id)
+
+
+## 行囊 (B): tab 取 gear / consumable / material / gem
+func open_bag(tab := "gear") -> void:
+	if _menus_blocked():
+		return
+	_show_panel(_bag, tab)
+
+
+## 任务 (Q): tab 取 main / side / bounty
+func open_quests(tab := "main") -> void:
+	if _menus_blocked():
+		return
+	_show_panel(_quests, tab)
+
+
+## 天下舆图 (M): 传送
+func open_world_map() -> void:
+	if _menus_blocked():
+		return
+	_show_panel(_world_map)
+
+
+func open_tower() -> void:
+	if _menus_blocked():
+		return
+	_show_panel(_challenge, "tower")
+
+
+func open_arena() -> void:
+	if _menus_blocked():
+		return
+	_show_panel(_challenge, "arena")
+
+
+func _show_panel(p: PanelBase, arg := "") -> void:
+	for other in _panels:
+		if other != p:
+			other.close_panel()
+	if p.is_open():
+		p.close_panel()
+	else:
+		p.open_panel(arg)
+
+
+func _panel_open() -> bool:
+	for p in _panels:
+		if p.is_open():
+			return true
+	return false
+
+
+func _close_panels() -> void:
+	for p in _panels:
+		p.close_panel()
+
+
+## 试炼塔 / 擂台: 关掉面板, 拉起战斗
+func _on_challenge(kind: String, index: int) -> void:
+	var enc := Game.tower_encounter() if kind == "tower" else Game.arena_encounter(index)
+	if enc.is_empty():
+		show_toast("这里已经没有对手了")
+		return
+	_close_panels()
+	if is_instance_valid(Game.field):
+		Game.field.start_extra_battle(enc, _on_challenge_done.bind(kind))
+
+
+func _on_challenge_done(result: String, _info: Dictionary, kind: String) -> void:
+	var lines: Array = []
+	if result == "win":
+		lines.append_array(Game.tower_win() if kind == "tower" else Game.arena_win(_challenge._sel))
+	else:
+		lines.append("胜败乃兵家常事，整顿好再来。")
+	show_reward({"name": "试炼塔" if kind == "tower" else "擂台", "lines": lines})
+	_show_panel(_challenge, kind)
+
+
+## 结算横幅: {"name": 标题, "lines": [...]} 或任务交付的结果
+func show_reward(res: Dictionary) -> void:
+	var lines: Array = []
+	lines.append_array(res.get("lines", []))
+	if int(res.get("coins", 0)) > 0:
+		lines.append("铜钱 +%d" % int(res["coins"]))
+	if int(res.get("exp", 0)) > 0:
+		lines.append("全队经验 +%d" % int(res["exp"]))
+	lines.append_array(res.get("ups", []))
+	var items: Dictionary = res.get("items", {})
+	for id: String in items:
+		lines.append("%s ×%d" % [Items.name_of(id), int(items[id])])
+	for gid: Variant in (res.get("gear", []) as Array):
+		lines.append("获得装备「%s」" % Items.name_of(str(gid)))
+	var join := str(res.get("join", ""))
+	if join != "":
+		lines.append("%s 加入队伍！" % str((Game.ROSTER.get(join, {}) as Dictionary).get("name", join)))
+	for mid: Variant in (res.get("unlocked", []) as Array):
+		lines.append("新地图开通：%s" % Maps.title_of(str(mid)))
+	if lines.is_empty():
+		return
+	_banner("任务完成", str(res.get("name", "")), lines)
+
+
+func _banner(title: String, subtitle: String, lines: Array) -> void:
+	Audio.play_sfx("quest", -3.0)
+	var box := Control.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(box)
+	# 放在对话框和暂停菜单之下, 暂停时不会被横幅盖住
+	_root.move_child(box, _dialog.get_index())
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UI.parchment(18))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(col)
+	col.add_child(UI.plaque(title, 30))
+	if subtitle != "":
+		var s := UI.label(subtitle, 15, UI.INK)
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(s)
+	for line: Variant in lines.slice(0, 7):
+		var l := UI.label(str(line), 12, UI.INK)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(l)
+	box.modulate.a = 0.0
+	var tw := box.create_tween()
+	tw.tween_property(box, "modulate:a", 1.0, 0.5)
+	tw.tween_interval(2.2 + 0.35 * lines.size())
+	tw.tween_property(box, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(box.queue_free)
 
 
 ## 弹出确认框
@@ -231,42 +389,9 @@ func float_text(text: String, world_pos: Vector2, color := Color(0.95, 0.78, 0.3
 
 
 func quest_complete() -> void:
-	Audio.play_sfx("quest", -3.0)
-	var box := Control.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(box)
-	# 放在对话框和暂停菜单之下, 暂停时不会被横幅盖住
-	_root.move_child(box, _dialog.get_index())
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(center)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.parchment(18))
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(col)
-	var t := UI.plaque("任务完成", 34)
-	col.add_child(t)
-	var s := UI.label("初入江湖 · 第一章 完", 15, UI.INK)
-	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(s)
-	var s2 := UI.label("村北山道已通，苍狼岭的野兽正等着你", 11, UI.INK_SOFT)
-	s2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(s2)
-	box.modulate.a = 0.0
-	var tw := box.create_tween()
-	tw.tween_property(box, "modulate:a", 1.0, 0.6)
-	tw.tween_interval(3.0)
-	tw.tween_property(box, "modulate:a", 0.0, 1.0)
-	tw.tween_callback(box.queue_free)
+	_banner("任务完成", "初入江湖 · 序章 完", ["村北山道已通，苍狼岭的野兽正等着你"])
 
 
-## 力竭面板: 点"重整旗鼓"后调用 on_retry
 func show_defeat(on_retry: Callable, text := "胜败乃兵家常事，重整旗鼓再来。") -> void:
 	if _defeat_open:
 		return
@@ -309,19 +434,57 @@ func show_defeat(on_retry: Callable, text := "胜败乃兵家常事，重整旗�
 func _unhandled_input(event: InputEvent) -> void:
 	if _defeat_open or _battle.is_open() or _shop.is_open() or _confirm.is_open():
 		return
-	if _party.visible:
-		if event.is_action_pressed("party") or event.is_action_pressed("cancel"):
-			_party.toggle()
-			get_viewport().set_input_as_handled()
+	var key := _menu_key(event)
+	if key == "":
+		return
+	var panel := _panel_for_key(key)
+	if _panel_open():
+		# 面板开着: 再按一次它的键或 Esc 关闭, 按别的面板键切换过去
+		if key == "cancel" or panel == null or panel.is_open():
+			_close_panels()
+		else:
+			_show_panel(panel)
+		get_viewport().set_input_as_handled()
 		return
 	if _dialog.is_open():
 		return
-	if event.is_action_pressed("party"):
-		_party.toggle()
+	if panel != null:
+		_show_panel(panel)
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("cancel"):
+	elif key == "cancel":
 		_pause.toggle()
 		get_viewport().set_input_as_handled()
+
+
+## 这次按键对应哪个功能: party / bag / quests / map / cancel; 不是功能键则返回 ""
+func _menu_key(event: InputEvent) -> String:
+	if event.is_action_pressed("party"):
+		return "party"
+	if event.is_action_pressed("cancel"):
+		return "cancel"
+	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo:
+		match k.physical_keycode:
+			KEY_B:
+				return "bag"
+			KEY_Q:
+				return "quests"
+			KEY_M:
+				return "map"
+	return ""
+
+
+func _panel_for_key(key: String) -> PanelBase:
+	match key:
+		"party":
+			return _party
+		"bag":
+			return _bag
+		"quests":
+			return _quests
+		"map":
+			return _world_map
+	return null
 
 
 func _process(delta: float) -> void:
@@ -337,9 +500,9 @@ func _process(delta: float) -> void:
 			var m: Game.Member = e[0]
 			var hp: TextureProgressBar = e[1]
 			var mp: TextureProgressBar = e[2]
-			hp.max_value = m.max_hp
+			hp.max_value = Game.max_hp_of(m)
 			hp.value = m.hp
-			mp.max_value = m.max_mp
+			mp.max_value = Game.max_mp_of(m)
 			mp.value = m.mp
 	if not is_instance_valid(_player):
 		return
@@ -369,7 +532,7 @@ func _update_arrow() -> void:
 	var show_arrow := false
 	if is_instance_valid(Game.field) and not _battle.is_open() and not _dialog.is_open() \
 			and not _shop.is_open() and not _confirm.is_open() and not _pause.visible \
-			and not _party.visible and not _defeat_open and not get_tree().paused:
+			and not _panel_open() and not _defeat_open and not get_tree().paused:
 		var t: Variant = Game.field.quest_target()
 		if t is Vector2:
 			var sp: Vector2 = get_viewport().get_canvas_transform() * (t as Vector2)
@@ -413,11 +576,11 @@ func _refresh_party() -> void:
 		bars.alignment = BoxContainer.ALIGNMENT_CENTER
 		bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var hp := UI.bar("hp", Vector2(64, 10))
-		hp.max_value = m.max_hp
+		hp.max_value = Game.max_hp_of(m)
 		hp.value = m.hp
 		bars.add_child(hp)
 		var mp := UI.bar("mp", Vector2(64, 10))
-		mp.max_value = m.max_mp
+		mp.max_value = Game.max_mp_of(m)
 		mp.value = m.mp
 		bars.add_child(mp)
 		row.add_child(bars)
@@ -577,6 +740,9 @@ func _build_funcbar(root: Control) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(row)
 	_add_func(row, ICON_PARTY, "C", _act_party)
+	_add_func(row, ICON_BAG, "B", _act_bag)
+	_add_func(row, ICON_QUEST, "Q", _act_quests)
+	_add_func(row, ICON_MAP, "M", _act_map)
 	_add_func(row, ICON_HERO, "J", _act_attack)
 	_add_func(row, ICON_TALK, "E", _act_interact)
 	_add_func(row, ICON_MENU, "Esc", _act_menu)
@@ -636,21 +802,37 @@ func _menus_blocked() -> bool:
 	return _defeat_open or _battle.is_open() or _shop.is_open() or _confirm.is_open() or _dialog.is_open()
 
 
-func _act_party() -> void:
+func _act_panel(p: PanelBase) -> void:
 	if _menus_blocked():
 		return
 	Audio.play_sfx("ui_click", -4.0)
 	if _pause.visible:
 		_pause.toggle()
-	_party.toggle()
+	_show_panel(p)
+
+
+func _act_party() -> void:
+	_act_panel(_party)
+
+
+func _act_bag() -> void:
+	_act_panel(_bag)
+
+
+func _act_quests() -> void:
+	_act_panel(_quests)
+
+
+func _act_map() -> void:
+	_act_panel(_world_map)
 
 
 func _act_menu() -> void:
 	if _menus_blocked():
 		return
 	Audio.play_sfx("ui_click", -4.0)
-	if _party.visible:
-		_party.toggle()
+	if _panel_open():
+		_close_panels()
 	else:
 		_pause.toggle()
 

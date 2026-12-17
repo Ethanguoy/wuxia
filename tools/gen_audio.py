@@ -87,6 +87,29 @@ def drum(dur=0.6):
     return x
 
 
+def bell(freq, dur, seed=0):
+    """铃/磬感：几个不成整数倍的分音各自衰减"""
+    total = int(dur * SR)
+    t = np.arange(total) / SR
+    x = np.zeros(total)
+    for ratio, amp, dec in [(1.0, 1.0, 2.2), (2.76, 0.45, 3.6), (5.4, 0.22, 6.0), (8.9, 0.10, 9.0)]:
+        x += amp * np.sin(2 * np.pi * freq * ratio * t + ratio) * np.exp(-t * dec)
+    env = np.minimum(1, t / 0.003) * np.clip((dur - t) / 0.05, 0, 1)
+    return x * env
+
+
+def tick(dur=0.09, seed=0):
+    """金属敲击：高频不成谐波的分音 + 一点噪声"""
+    total = int(dur * SR)
+    t = np.arange(total) / SR
+    rng = np.random.default_rng(seed + 11)
+    x = np.zeros(total)
+    for f, amp, dec in [(2110.0, 1.0, 55.0), (3170.0, 0.7, 70.0), (4730.0, 0.5, 90.0), (6350.0, 0.3, 120.0)]:
+        x += amp * np.sin(2 * np.pi * f * t) * np.exp(-t * dec)
+    x += rng.normal(0, 1, total) * np.exp(-t * 260) * 0.6
+    return x
+
+
 def reverb(x, tail=1.2, mix=0.28, seed=5):
     rng = np.random.default_rng(seed)
     n = int(tail * SR)
@@ -126,6 +149,9 @@ def render(notes, beat, loop_beats, accompaniment=None, lead="pluck", gain=1.0, 
         if name:
             if lead == "flute":
                 x = flute(NOTE[name], beats * beat * 0.98, seed=seed + i)
+            elif lead == "bell":
+                x = bell(NOTE[name], min(4.0, beats * beat + 2.2))
+                x = np.concatenate([x, np.zeros(max(0, int(beats * beat * SR) - len(x)))])
             else:
                 x = pluck(NOTE[name], min(3.2, beats * beat + 1.6), seed=seed + i)
                 x = np.concatenate([x, np.zeros(max(0, int(beats * beat * SR) - len(x)))])
@@ -238,6 +264,121 @@ def bgm_battle():
     return y
 
 
+def bgm_town():
+    """邯郸城：热闹的集市，拨弦快板 + 轻鼓，48 拍循环"""
+    beat = 60.0 / 104
+    mel = [
+        ("1'", 1), ("2'", 1), ("3'", 2), ("2'", 1), ("1'", 1), ("6", 2),
+        ("5", 1), ("6", 1), ("1'", 2), ("6", 1), ("5", 1), ("3", 2),
+        ("2", 1), ("3", 1), ("5", 2), ("6", 1), ("1'", 1), ("2'", 2),
+        ("1'", 1), ("6", 1), ("5", 2), ("6", 4),
+        ("3'", 1), ("5'", 1), ("3'", 2), ("2'", 1), ("1'", 1), ("6", 2),
+        ("1'", 1), ("2'", 1), ("3'", 2), ("5'", 2), ("3'", 2),
+        ("2'", 1), ("1'", 1), ("6", 2), ("5", 1), ("6", 1), ("1'", 2),
+        ("2'", 1), ("3'", 1), ("2'", 2), ("1'", 4),
+    ]
+    chords = [["1", "3", "5", "3", "1", "3", "5", "3"],
+              ["6,", "1", "3", "1", "6,", "1", "3", "1"],
+              ["3,", "5,", "1", "5,", "3,", "5,", "1", "5,"],
+              ["5,", "1", "2", "1", "5,", "1", "2", "1"]]
+    acc = [(b * 4, chords[b % 4], 0.34) for b in range(12)]
+    y = render(mel, beat, 48, acc, lead="pluck", gain=0.9, seed=61)
+    for b in range(48):
+        place(y, drum(0.3), b * beat, 0.07 if b % 2 else 0.13)
+    return y
+
+
+def bgm_fort():
+    """黑风寨：低音区拨弦 + 密鼓，48 拍循环"""
+    beat = 60.0 / 112
+    mel = [
+        ("5,", 2), ("5,", 1), ("6,", 1), ("1", 2), ("6,", 2),
+        ("5,", 2), ("3,", 1), ("5,", 1), ("6,", 4),
+        ("1", 2), ("2", 1), ("1", 1), ("6,", 2), ("5,", 2),
+        ("6,", 4), ("5,", 4),
+        ("1", 1), ("1", 1), ("2", 1), ("3", 1), ("5", 2), ("3", 2),
+        ("2", 1), ("3", 1), ("2", 1), ("1", 1), ("6,", 4),
+        ("5,", 1), ("6,", 1), ("1", 1), ("2", 1), ("3", 2), ("2", 2),
+        ("1", 2), ("6,", 2), ("5,", 4),
+    ]
+    roots = [["5,", "5,", "3,", "5,"], ["6,", "6,", "1", "6,"], ["3,", "3,", "5,", "3,"], ["5,", "5,", "2", "5,"]]
+    acc = [(b * 4, roots[b % 4], 0.40) for b in range(12)]
+    y = render(mel, beat, 48, acc, lead="pluck", gain=0.95, seed=67)
+    for b in range(48):
+        place(y, drum(0.35), b * beat, 0.20 if b % 4 else 0.38)
+        place(y, drum(0.2), (b + 0.5) * beat, 0.08)
+    return y
+
+
+def bgm_swamp():
+    """云梦泽：慢板箫声 + 稀疏低音，32 拍循环"""
+    beat = 60.0 / 60
+    mel = [
+        ("5,", 4), ("6,", 2), ("1", 2),
+        ("2", 3), ("1", 1), ("6,", 4),
+        ("3,", 4), ("5,", 2), ("3,", 2),
+        ("5,", 4), ("6,", 4),
+        ("1", 3), ("2", 1), ("3", 2), ("2", 2),
+        ("1", 4), ("6,", 4),
+        ("5,", 2), ("3,", 2), ("5,", 4),
+    ]
+    low = [["5,", None, None, None, "3,", None, None, None],
+           ["6,", None, None, None, "3,", None, None, None],
+           ["3,", None, None, None, "5,", None, None, None],
+           ["5,", None, None, None, "6,", None, None, None]]
+    acc = [(b * 4, low[b % 4], 0.42) for b in range(8)]
+    y = render(mel, beat, 32, acc, lead="flute", gain=0.8, seed=71)
+    # 远处的水滴声
+    for at, nm in [(3.5, "1''"), (11.2, "6'"), (19.6, "1''"), (26.3, "5'")]:
+        place(y, bell(NOTE[nm], 1.2), at * beat, 0.10)
+    return y
+
+
+def bgm_snow():
+    """太虚雪峰：稀疏的铃音，32 拍循环"""
+    beat = 60.0 / 66
+    mel = [
+        ("1'", 2), ("6", 2), ("5", 2), ("3", 2),
+        ("2", 4), ("1", 4),
+        ("3", 2), ("5", 2), ("6", 2), ("1'", 2),
+        ("2'", 4), ("1'", 4),
+        ("5'", 2), ("3'", 2), ("2'", 2), ("1'", 2),
+        ("6", 4), ("5", 4),
+        ("3", 2), ("2", 2), ("1", 2), ("6,", 2),
+        ("5,", 4), ("1", 4),
+    ]
+    low = [["1", None, None, None, "5,", None, None, None],
+           ["6,", None, None, None, "3,", None, None, None],
+           ["3,", None, None, None, "5,", None, None, None],
+           ["5,", None, None, None, "1", None, None, None]]
+    acc = [(b * 4, low[b % 4], 0.30) for b in range(8)]
+    return render(mel, beat, 32, acc, lead="bell", gain=0.7, seed=79)
+
+
+def bgm_mech():
+    """机关城：拨弦固定音型 + 金属敲击，64 拍循环"""
+    beat = 60.0 / 120
+    mel = [
+        ("6,", 1), ("6,", 1), ("1", 1), ("6,", 1), ("3", 1), ("6,", 1), ("1", 1), ("6,", 1),
+        ("5,", 1), ("5,", 1), ("2", 1), ("5,", 1), ("3", 1), ("5,", 1), ("2", 1), ("5,", 1),
+        ("6,", 1), ("6,", 1), ("1", 1), ("6,", 1), ("3", 1), ("5", 1), ("6", 1), ("1'", 1),
+        ("2'", 2), ("1'", 2), ("6", 2), ("5", 2),
+        ("6,", 1), ("6,", 1), ("1", 1), ("6,", 1), ("3", 1), ("6,", 1), ("1", 1), ("6,", 1),
+        ("5,", 1), ("5,", 1), ("2", 1), ("5,", 1), ("3", 1), ("5,", 1), ("2", 1), ("5,", 1),
+        ("1", 1), ("2", 1), ("3", 1), ("5", 1), ("6", 1), ("1'", 1), ("2'", 1), ("3'", 1),
+        ("5'", 4), ("3'", 2), ("2'", 2),
+    ]
+    roots = [["6,", "3", "6,", "1"], ["5,", "2", "5,", "3"], ["6,", "3", "6,", "1"], ["5,", "3", "2", "5,"]]
+    acc = [(b * 4, roots[b % 4], 0.36) for b in range(16)]
+    y = render(mel, beat, 64, acc, lead="pluck", gain=0.85, seed=83)
+    for b in range(64):
+        place(y, tick(0.09, seed=b), b * beat, 0.10 if b % 2 else 0.16)
+        place(y, tick(0.05, seed=b + 200), (b + 0.5) * beat, 0.05)
+        if b % 2 == 0:
+            place(y, drum(0.3), b * beat, 0.16)
+    return y
+
+
 def ambience():
     """山间环境声：微风 + 稀疏鸟鸣, 12 秒循环"""
     total = int(12 * SR)
@@ -336,6 +477,11 @@ def main():
     write_wav("bgm_village.wav", bgm_village(), 0.75)
     write_wav("bgm_wild.wav", bgm_wild(), 0.75)
     write_wav("bgm_battle.wav", bgm_battle(), 0.8)
+    write_wav("bgm_town.wav", bgm_town(), 0.75)
+    write_wav("bgm_fort.wav", bgm_fort(), 0.8)
+    write_wav("bgm_swamp.wav", bgm_swamp(), 0.7)
+    write_wav("bgm_snow.wav", bgm_snow(), 0.7)
+    write_wav("bgm_mech.wav", bgm_mech(), 0.75)
     write_wav("amb_birds.wav", ambience(), 0.5)
     for k, v in sfx().items():
         write_wav("sfx_%s.wav" % k, v, 0.8)

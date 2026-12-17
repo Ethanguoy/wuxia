@@ -6,6 +6,40 @@ extends Interactable
 @export var npc_id := "elder"
 @export var display_name := "村民"
 @export_enum("下:0", "上:1", "左:2", "右:3") var face_dir := 0
+@export var chatter: PackedStringArray = []   ## 没事找他时说的话 (轮着说); 留空则用内置的
+@export var service := ""                     ## 提供的服务; 留空则按 npc_id 自动判断 (见 SERVICES)
+
+## 谁提供什么服务
+const SERVICES := {
+	"smith": "shop:smith", "hunter": "shop:hunter", "yao_shi": "shop:drug", "bing_qi": "shop:gear",
+	"bao_shi": "shop:gem", "tie_jiang": "forge", "zhang_gui": "inn", "ta_shi": "tower", "lei_tai": "arena",
+}
+## 序章里由旧阶段机管着台词的 NPC
+const PROLOGUE_IDS := ["elder", "smith", "trainer", "yan", "shen", "child"]
+## 序章之后, 没有任务时说的话
+const IDLE_LINES := {
+	"elder": ["村北的山道已经通了，往北穿过竹林就是苍狼岭。", "山里野兽多，出发前记得去铁匠那里备些金创药。"],
+	"smith": ["剑要常磨，人要常练。", "看看有什么趁手的东西？"],
+	"hunter": ["这苍狼岭的野兽，过一阵子就会重新聚起来，够你练手的。", "打到的铜钱可以在老朽这儿换丹药和行头。打不过就回营地烤烤火。"],
+	"trainer": ["江湖路远，莫忘初心。", "苍狼岭的野兽越往深处越凶，先在草甸上拿山狼练手，再往北去。"],
+	"yan": ["听说苍狼岭深处的白虎啸声能传十里，我早就想会会它了。"],
+	"shen": ["山里的毒蛇最是难缠，被咬一口可不是闹着玩的。多备些金创药。"],
+	"child": ["大哥哥，你也是来学武功的吗？", "秦教头可凶了，上回我偷懒，被他罚站了一个时辰。", "听说北边的竹林里，一到晚上就有萤火虫。"],
+	"tie_jiang": ["好钢要千锤百炼，装备也一样。", "强化、镶嵌都在行囊里办，带够强化石和铜钱就行。"],
+	"zhang_gui": ["客官里边请！", "小店虽小，被褥干净。歇歇脚，伤势就好得快。"],
+	"ta_shi": ["试炼塔十五层，越往上越凶。", "量力而行，败了也不丢人。"],
+	"lei_tai": ["邯郸城的擂台，立着就没输过。", "三档对手，一档比一档狠。"],
+	"yao_shi": ["救命的丹药，害人的毒草，我都分得清。", "看看需要什么药？"],
+	"bing_qi": ["刀剑无眼，趁手的兵器能救命。", "神兵阁的东西，件件都拿得出手。"],
+	"bao_shi": ["宝石虽小，镶对了地方能顶半件装备。", "三颗同阶的能合成一颗高一阶的。"],
+	"xiao_er": ["客官喝点什么？", "店里消息最灵，想听什么只管问。"],
+	"shuo_shi": ["话说这邯郸城里，最近最热闹的事……", "客官且听下回分解。"],
+	"cheng_shou": ["邯郸城有我在，乱不了。"],
+	"mo_xin": ["墨家讲的是兼爱非攻，可如今……唉。"],
+	"tie": ["……喝酒。", "屠千钧那厮，欠我一条命。"],
+	"mo": ["机关之术，本为利民。"],
+	"ye": ["……"],
+}
 
 var _home_facing := 0
 var _child_index := 0
@@ -36,8 +70,121 @@ func _process(delta: float) -> void:
 
 func interact(player: Node) -> void:
 	_set_dir(_dir_of(player.global_position - global_position))
-	if is_instance_valid(Game.hud):
+	if not is_instance_valid(Game.hud):
+		return
+	if Game.stage < Game.Stage.DONE and PROLOGUE_IDS.has(npc_id):
 		Game.hud.open_dialog(get_lines(), display_name, Game.art(npc_id, "face"))
+		return
+	# 序章之后: 先看任务 (复命 / 任务目标 / 领任务), 再看服务, 最后闲聊
+	var plan := _plan()
+	Game.hud.open_dialog(plan["lines"], display_name, Game.art(npc_id, "face"))
+	var after: Callable = plan["after"]
+	if after.is_valid():
+		Game.after_dialog = after
+
+
+## 这场对话说什么、说完做什么。返回 {"lines": [...], "after": Callable}
+func _plan() -> Dictionary:
+	var q := _quest_here()
+	if not q.is_empty():
+		return q
+	return _service_plan()
+
+
+func _quest_here() -> Dictionary:
+	for id: String in Quests.DEFS:
+		var q: Dictionary = Quests.DEFS[id]
+		var state := Game.quest_state(id)
+		if state == Quests.Q_READY and _is_turn_in(q):
+			return {"lines": Array(q.get("complete", [])), "after": _turn_in.bind(id)}
+		if state == Quests.Q_ACTIVE and str(q.get("type", "")) == "talk" and str(q.get("target", "")) == npc_id:
+			return {"lines": Array(q.get("complete", [])), "after": _talk_done.bind(id)}
+		if state == Quests.Q_NONE and str(q.get("giver", "")) == npc_id and Game.quest_available(id):
+			var lines := Array(q.get("intro", []))
+			var actions: Array[Callable] = [Game.accept_quest.bind(id)]
+			# 任务就是"跟发任务的人说话": 介绍完当场完成
+			if str(q.get("type", "")) == "talk" and str(q.get("target", "")) == npc_id:
+				lines.append_array(q.get("complete", []))
+				actions.append(_talk_done.bind(id))
+			return {"lines": lines, "after": _run.bind(actions)}
+	return {}
+
+
+func _is_turn_in(q: Dictionary) -> bool:
+	var turn_in := str(q.get("turn_in", ""))
+	if turn_in != "":
+		return turn_in == npc_id
+	# 没写复命人: 做完自动交付; 实在没交付的 (任务类型不是对话) 就算给发任务的人
+	return str(q.get("type", "")) != "talk" and str(q.get("giver", "")) == npc_id
+
+
+func _turn_in(id: String) -> void:
+	var res := Game.turn_in_quest(id)
+	if bool(res.get("ok", false)) and is_instance_valid(Game.hud):
+		Game.hud.show_reward(res)
+
+
+func _talk_done(id: String) -> void:
+	Game.quest_event("talk", npc_id)
+	var q: Dictionary = Quests.DEFS.get(id, {})
+	if Game.quest_state(id) == Quests.Q_READY and str(q.get("turn_in", "")) == npc_id:
+		_turn_in(id)
+
+
+func _run(actions: Array[Callable]) -> void:
+	for a in actions:
+		a.call()
+
+
+func _service_plan() -> Dictionary:
+	var svc := service if service != "" else str(SERVICES.get(npc_id, ""))
+	var idle := chatter if not chatter.is_empty() else PackedStringArray(IDLE_LINES.get(npc_id, ["……"]))
+	var lines: Array = [idle[_child_index % idle.size()]]
+	_child_index += 1
+	match svc:
+		"inn":
+			return {"lines": lines, "after": _rest}
+		"forge":
+			return {"lines": lines, "after": _open_bag}
+		"tower":
+			return {"lines": lines, "after": _open_tower}
+		"arena":
+			return {"lines": lines, "after": _open_arena}
+	if svc.begins_with("shop:"):
+		return {"lines": lines, "after": _open_shop_by_id.bind(svc.trim_prefix("shop:"))}
+	return {"lines": lines, "after": Callable()}
+
+
+func _rest() -> void:
+	var need := false
+	for m in Game.party:
+		if m.hp < Game.max_hp_of(m) or m.mp < Game.max_mp_of(m):
+			need = true
+	Game.full_restore()
+	Game.checkpoint()
+	Audio.play_sfx("quest", -6.0)
+	if is_instance_valid(Game.hud):
+		Game.hud.show_toast("歇了一觉，全队恢复如初（已存档）" if need else "歇了一会儿，精神不错（已存档）")
+
+
+func _open_bag() -> void:
+	if is_instance_valid(Game.hud):
+		Game.hud.open_bag("gear")
+
+
+func _open_tower() -> void:
+	if is_instance_valid(Game.hud):
+		Game.hud.open_tower()
+
+
+func _open_arena() -> void:
+	if is_instance_valid(Game.hud):
+		Game.hud.open_arena()
+
+
+func _open_shop_by_id(shop_id: String) -> void:
+	if is_instance_valid(Game.hud):
+		Game.hud.open_shop(Game.shop_title(shop_id), shop_id)
 
 
 func get_lines() -> Array:
@@ -173,8 +320,7 @@ func get_lines() -> Array:
 
 ## 对话结束后打开商店
 func _open_shop(title: String) -> void:
-	if is_instance_valid(Game.hud) and Game.hud.has_method("open_shop"):
-		Game.hud.open_shop(title)
+	_open_shop_by_id("hunter" if title.contains("猎户") else "smith")
 
 
 func _dir_of(v: Vector2) -> int:

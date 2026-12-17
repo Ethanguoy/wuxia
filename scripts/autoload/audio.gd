@@ -6,6 +6,11 @@ const MUSIC := {
 	"village": "res://assets/audio/bgm_village.wav",
 	"wild": "res://assets/audio/bgm_wild.wav",
 	"battle": "res://assets/audio/bgm_battle.wav",
+	"town": "res://assets/audio/bgm_town.wav",
+	"fort": "res://assets/audio/bgm_fort.wav",
+	"swamp": "res://assets/audio/bgm_swamp.wav",
+	"snow": "res://assets/audio/bgm_snow.wav",
+	"mech": "res://assets/audio/bgm_mech.wav",
 }
 const AMBIENT := "res://assets/audio/amb_birds.wav"
 const SFX := {

@@ -256,7 +256,7 @@ def check_reachable(g):
     for (kind, _lv, cx, cy) in SPAWNS:
         if (cx, cy) not in seen:
             bad.append("%s@(%d,%d)" % (kind, cx, cy))
-    for name, cell in [("篝火旁", (28, 32)), ("猎户旁", (26, 33)), ("传送口旁", (30, 35))]:
+    for name, cell in [("篝火旁", (28, 32)), ("猎户旁", (26, 33)), ("传送口旁", (30, 35)), ("东口官道旁", (52, 11))]:
         if cell not in seen:
             bad.append("%s%s" % (name, cell))
     return bad, len(seen)
@@ -345,6 +345,12 @@ def write_scene(g, items, glows):
          {"target_scene": "res://scenes/village.tscn", "require_wild": False, "title": "山道口",
           "prompt_open": "回青石村", "prompt_locked": "查看",
           "locked_lines": ["山道口立着一块木牌：青石村。"]})
+    # 东口官道: 通往邯郸城 (打倒白虎后开通)
+    x, y = cell_bottom(53, 11)
+    inst("TownPortal", "World", "res://scenes/props/portal.tscn", x, y,
+         {"to_map": "town", "to_spawn": "from_wild", "title": "官道", "prompt_open": "前往邯郸城",
+          "prompt_locked": "查看",
+          "locked_lines": ["官道口立着木牌：东——邯郸城。", "路碑上刻着：岭中白虎未除，行人不得通行。"]})
 
     # 玩家
     x, y = cell_bottom(28, 35)

@@ -68,7 +68,7 @@ func quest_target() -> Variant:
 		Game.Stage.CLEAR_BANDITS:
 			return _nearest_in_group("enemy")
 		Game.Stage.DONE:
-			return _nearest_named("WildPortal")
+			return super.quest_target()
 	return null
 
 

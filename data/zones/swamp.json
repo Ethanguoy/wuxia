@@ -1,0 +1,529 @@
+{
+ "id": "swamp",
+ "hint": "云梦泽：毒物藏在草丛里，水鬼在夜里游荡。东南的祭坛是阴阳家祭酒邹玄的老巢。",
+ "defeat": "全队力竭，逃出了泽国。\n气血已恢复，泽里的东西还在老地方等着。",
+ "points": {
+  "start": [
+   28,
+   5
+  ],
+  "from_town": [
+   28,
+   4
+  ]
+ },
+ "props": [
+  {
+   "kind": "house_thatch",
+   "x": 432,
+   "y": 768
+  },
+  {
+   "kind": "stone_lantern",
+   "x": 1424,
+   "y": 986
+  },
+  {
+   "kind": "stone_lantern",
+   "x": 1616,
+   "y": 986
+  },
+  {
+   "kind": "stone_lantern",
+   "x": 1424,
+   "y": 1146
+  },
+  {
+   "kind": "stone_lantern",
+   "x": 1616,
+   "y": 1146
+  },
+  {
+   "kind": "statue",
+   "x": 1520,
+   "y": 992
+  },
+  {
+   "kind": "campfire",
+   "x": 848,
+   "y": 218
+  },
+  {
+   "kind": "crate",
+   "x": 528,
+   "y": 858
+  },
+  {
+   "kind": "reeds",
+   "x": 656,
+   "y": 538
+  },
+  {
+   "kind": "bones",
+   "x": 496,
+   "y": 378
+  },
+  {
+   "kind": "rock",
+   "x": 208,
+   "y": 282
+  },
+  {
+   "kind": "reeds",
+   "x": 1520,
+   "y": 698
+  },
+  {
+   "kind": "dead_tree",
+   "x": 624,
+   "y": 858
+  },
+  {
+   "kind": "lotus",
+   "x": 1232,
+   "y": 762
+  },
+  {
+   "kind": "reeds",
+   "x": 784,
+   "y": 890
+  },
+  {
+   "kind": "reeds",
+   "x": 1392,
+   "y": 570
+  },
+  {
+   "kind": "reeds",
+   "x": 1584,
+   "y": 410
+  },
+  {
+   "kind": "rock",
+   "x": 1392,
+   "y": 986
+  },
+  {
+   "kind": "rock",
+   "x": 1264,
+   "y": 154
+  },
+  {
+   "kind": "reeds",
+   "x": 272,
+   "y": 154
+  },
+  {
+   "kind": "bones",
+   "x": 304,
+   "y": 890
+  },
+  {
+   "kind": "rock",
+   "x": 1232,
+   "y": 218
+  },
+  {
+   "kind": "reeds",
+   "x": 1104,
+   "y": 634
+  },
+  {
+   "kind": "rock",
+   "x": 1040,
+   "y": 250
+  },
+  {
+   "kind": "dead_tree",
+   "x": 240,
+   "y": 1082
+  },
+  {
+   "kind": "lotus",
+   "x": 592,
+   "y": 538
+  },
+  {
+   "kind": "reeds",
+   "x": 1104,
+   "y": 890
+  },
+  {
+   "kind": "reeds",
+   "x": 1360,
+   "y": 506
+  },
+  {
+   "kind": "rock",
+   "x": 1520,
+   "y": 538
+  },
+  {
+   "kind": "dead_tree",
+   "x": 1232,
+   "y": 506
+  },
+  {
+   "kind": "reeds",
+   "x": 272,
+   "y": 1082
+  },
+  {
+   "kind": "lotus",
+   "x": 880,
+   "y": 538
+  },
+  {
+   "kind": "lotus",
+   "x": 240,
+   "y": 282
+  },
+  {
+   "kind": "reeds",
+   "x": 1104,
+   "y": 922
+  },
+  {
+   "kind": "rock",
+   "x": 912,
+   "y": 730
+  },
+  {
+   "kind": "dead_tree",
+   "x": 400,
+   "y": 954
+  },
+  {
+   "kind": "reeds",
+   "x": 880,
+   "y": 762
+  },
+  {
+   "kind": "bones",
+   "x": 752,
+   "y": 794
+  },
+  {
+   "kind": "rock",
+   "x": 336,
+   "y": 506
+  },
+  {
+   "kind": "bones",
+   "x": 240,
+   "y": 922
+  },
+  {
+   "kind": "dead_tree",
+   "x": 1296,
+   "y": 250
+  },
+  {
+   "kind": "rock",
+   "x": 304,
+   "y": 218
+  },
+  {
+   "kind": "dead_tree",
+   "x": 976,
+   "y": 1146
+  },
+  {
+   "kind": "bush",
+   "x": 1648,
+   "y": 922
+  },
+  {
+   "kind": "rock",
+   "x": 1232,
+   "y": 538
+  },
+  {
+   "kind": "rock",
+   "x": 272,
+   "y": 218
+  },
+  {
+   "kind": "dead_tree",
+   "x": 944,
+   "y": 794
+  },
+  {
+   "kind": "bones",
+   "x": 1616,
+   "y": 634
+  },
+  {
+   "kind": "dead_tree",
+   "x": 1424,
+   "y": 602
+  },
+  {
+   "kind": "rock",
+   "x": 336,
+   "y": 442
+  },
+  {
+   "kind": "bones",
+   "x": 1104,
+   "y": 570
+  },
+  {
+   "kind": "bush",
+   "x": 976,
+   "y": 378
+  },
+  {
+   "kind": "dead_tree",
+   "x": 272,
+   "y": 474
+  }
+ ],
+ "signs": [],
+ "npcs": [
+  {
+   "id": "mo",
+   "name": "墨离",
+   "x": 464,
+   "y": 794,
+   "face": 0,
+   "lines": [
+    "……这琴声，泽里的水鬼都听得见。",
+    "邹玄在东南的祭坛。"
+   ]
+  }
+ ],
+ "portals": [
+  {
+   "to": "town",
+   "spawn": "from_swamp",
+   "x": 912,
+   "y": 122,
+   "title": "泽口",
+   "prompt": "回邯郸城",
+   "locked": ""
+  }
+ ],
+ "monsters": [
+  {
+   "kind": "sw_croc",
+   "level": 11,
+   "cx": 23,
+   "cy": 14
+  },
+  {
+   "kind": "sw_croc",
+   "level": 11,
+   "cx": 18,
+   "cy": 12
+  },
+  {
+   "kind": "sw_croc",
+   "level": 11,
+   "cx": 9,
+   "cy": 10
+  },
+  {
+   "kind": "sw_croc",
+   "level": 11,
+   "cx": 36,
+   "cy": 11
+  },
+  {
+   "kind": "sw_croc",
+   "level": 11,
+   "cx": 40,
+   "cy": 18
+  },
+  {
+   "kind": "sw_croc",
+   "level": 11,
+   "cx": 32,
+   "cy": 30
+  },
+  {
+   "kind": "sw_spider",
+   "level": 11,
+   "cx": 22,
+   "cy": 18
+  },
+  {
+   "kind": "sw_spider",
+   "level": 11,
+   "cx": 13,
+   "cy": 14
+  },
+  {
+   "kind": "sw_spider",
+   "level": 11,
+   "cx": 46,
+   "cy": 11
+  },
+  {
+   "kind": "sw_spider",
+   "level": 11,
+   "cx": 42,
+   "cy": 27
+  },
+  {
+   "kind": "sw_spider",
+   "level": 11,
+   "cx": 26,
+   "cy": 33
+  },
+  {
+   "kind": "sw_toad",
+   "level": 12,
+   "cx": 6,
+   "cy": 30
+  },
+  {
+   "kind": "sw_toad",
+   "level": 12,
+   "cx": 34,
+   "cy": 22
+  },
+  {
+   "kind": "sw_toad",
+   "level": 12,
+   "cx": 48,
+   "cy": 26
+  },
+  {
+   "kind": "sw_toad",
+   "level": 12,
+   "cx": 22,
+   "cy": 30
+  },
+  {
+   "kind": "sw_ghost",
+   "level": 13,
+   "cx": 30,
+   "cy": 15
+  },
+  {
+   "kind": "sw_ghost",
+   "level": 13,
+   "cx": 40,
+   "cy": 12
+  },
+  {
+   "kind": "sw_ghost",
+   "level": 13,
+   "cx": 36,
+   "cy": 31
+  },
+  {
+   "kind": "sw_ghost",
+   "level": 13,
+   "cx": 28,
+   "cy": 28
+  },
+  {
+   "kind": "sw_adept",
+   "level": 13,
+   "cx": 44,
+   "cy": 21
+  },
+  {
+   "kind": "sw_adept",
+   "level": 13,
+   "cx": 38,
+   "cy": 27
+  },
+  {
+   "kind": "sw_shaman",
+   "level": 14,
+   "cx": 46,
+   "cy": 28
+  },
+  {
+   "kind": "sw_shaman",
+   "level": 14,
+   "cx": 42,
+   "cy": 33
+  },
+  {
+   "kind": "sw_priest",
+   "level": 14,
+   "cx": 48,
+   "cy": 33
+  }
+ ],
+ "areas": [
+  [
+   "泽口",
+   24,
+   2,
+   9,
+   7
+  ],
+  [
+   "芦苇荡",
+   6,
+   6,
+   19,
+   11
+  ],
+  [
+   "草庐",
+   9,
+   21,
+   10,
+   8
+  ],
+  [
+   "祭坛",
+   43,
+   29,
+   9,
+   8
+  ]
+ ],
+ "glows": [
+  [
+   1424,
+   956,
+   1.5,
+   [
+    0.5,
+    1.0,
+    0.8,
+    0.5
+   ]
+  ],
+  [
+   1616,
+   956,
+   1.5,
+   [
+    0.5,
+    1.0,
+    0.8,
+    0.5
+   ]
+  ],
+  [
+   1424,
+   1116,
+   1.5,
+   [
+    0.5,
+    1.0,
+    0.8,
+    0.5
+   ]
+  ],
+  [
+   1616,
+   1116,
+   1.5,
+   [
+    0.5,
+    1.0,
+    0.8,
+    0.5
+   ]
+  ]
+ ]
+}

@@ -1,0 +1,374 @@
+{
+ "id": "mech",
+ "hint": "机关城：铜墙铁壁，机关遍地。穿过前殿与东殿，核心大厅里便是机关巨子玄机。",
+ "defeat": "全队力竭，从密道退了出来。\n气血已恢复，机关城还在运转。",
+ "points": {
+  "start": [
+   4,
+   20
+  ],
+  "from_town": [
+   4,
+   19
+  ]
+ },
+ "props": [
+  {
+   "kind": "bronze_pillar",
+   "x": 656,
+   "y": 474
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 912,
+   "y": 474
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 656,
+   "y": 826
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 912,
+   "y": 826
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 688,
+   "y": 154
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 944,
+   "y": 154
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 688,
+   "y": 1146
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 944,
+   "y": 1146
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 1136,
+   "y": 506
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 1392,
+   "y": 506
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 1136,
+   "y": 794
+  },
+  {
+   "kind": "bronze_pillar",
+   "x": 1392,
+   "y": 794
+  },
+  {
+   "kind": "brazier",
+   "x": 1552,
+   "y": 442
+  },
+  {
+   "kind": "brazier",
+   "x": 1680,
+   "y": 442
+  },
+  {
+   "kind": "brazier",
+   "x": 1552,
+   "y": 858
+  },
+  {
+   "kind": "brazier",
+   "x": 1680,
+   "y": 858
+  },
+  {
+   "kind": "gear_pile",
+   "x": 176,
+   "y": 602
+  },
+  {
+   "kind": "gear_pile",
+   "x": 272,
+   "y": 698
+  },
+  {
+   "kind": "gear_pile",
+   "x": 752,
+   "y": 634
+  },
+  {
+   "kind": "gear_pile",
+   "x": 880,
+   "y": 666
+  },
+  {
+   "kind": "gear_pile",
+   "x": 1264,
+   "y": 634
+  },
+  {
+   "kind": "gear_pile",
+   "x": 1616,
+   "y": 538
+  },
+  {
+   "kind": "gear_pile",
+   "x": 1616,
+   "y": 762
+  },
+  {
+   "kind": "statue",
+   "x": 1696,
+   "y": 640
+  }
+ ],
+ "signs": [],
+ "npcs": [],
+ "portals": [
+  {
+   "to": "town",
+   "spawn": "from_mech",
+   "x": 112,
+   "y": 634,
+   "title": "密道",
+   "prompt": "回邯郸城",
+   "locked": ""
+  }
+ ],
+ "monsters": [
+  {
+   "kind": "mc_dog",
+   "level": 19,
+   "cx": 14,
+   "cy": 19
+  },
+  {
+   "kind": "mc_dog",
+   "level": 19,
+   "cx": 22,
+   "cy": 15
+  },
+  {
+   "kind": "mc_dog",
+   "level": 19,
+   "cx": 27,
+   "cy": 24
+  },
+  {
+   "kind": "mc_dog",
+   "level": 19,
+   "cx": 22,
+   "cy": 33
+  },
+  {
+   "kind": "mc_dog",
+   "level": 19,
+   "cx": 28,
+   "cy": 33
+  },
+  {
+   "kind": "mc_dog",
+   "level": 19,
+   "cx": 36,
+   "cy": 20
+  },
+  {
+   "kind": "mc_yong",
+   "level": 19,
+   "cx": 22,
+   "cy": 24
+  },
+  {
+   "kind": "mc_yong",
+   "level": 19,
+   "cx": 27,
+   "cy": 15
+  },
+  {
+   "kind": "mc_yong",
+   "level": 19,
+   "cx": 23,
+   "cy": 6
+  },
+  {
+   "kind": "mc_yong",
+   "level": 19,
+   "cx": 28,
+   "cy": 6
+  },
+  {
+   "kind": "mc_yong",
+   "level": 19,
+   "cx": 26,
+   "cy": 33
+  },
+  {
+   "kind": "mc_ballista",
+   "level": 20,
+   "cx": 25,
+   "cy": 5
+  },
+  {
+   "kind": "mc_ballista",
+   "level": 20,
+   "cx": 25,
+   "cy": 34
+  },
+  {
+   "kind": "mc_ballista",
+   "level": 20,
+   "cx": 38,
+   "cy": 16
+  },
+  {
+   "kind": "mc_ballista",
+   "level": 20,
+   "cx": 40,
+   "cy": 23
+  },
+  {
+   "kind": "mc_beast",
+   "level": 20,
+   "cx": 42,
+   "cy": 19
+  },
+  {
+   "kind": "mc_beast",
+   "level": 20,
+   "cx": 36,
+   "cy": 23
+  },
+  {
+   "kind": "mc_rogue",
+   "level": 21,
+   "cx": 40,
+   "cy": 16
+  },
+  {
+   "kind": "mc_rogue",
+   "level": 21,
+   "cx": 38,
+   "cy": 23
+  },
+  {
+   "kind": "mc_rogue",
+   "level": 21,
+   "cx": 49,
+   "cy": 15
+  },
+  {
+   "kind": "mc_rogue",
+   "level": 21,
+   "cx": 51,
+   "cy": 24
+  },
+  {
+   "kind": "mc_giant",
+   "level": 22,
+   "cx": 51,
+   "cy": 20
+  }
+ ],
+ "areas": [
+  [
+   "入口",
+   2,
+   17,
+   9,
+   6
+  ],
+  [
+   "前殿",
+   19,
+   13,
+   11,
+   14
+  ],
+  [
+   "北殿",
+   20,
+   3,
+   11,
+   7
+  ],
+  [
+   "南殿",
+   20,
+   30,
+   11,
+   7
+  ],
+  [
+   "东殿",
+   34,
+   14,
+   11,
+   12
+  ],
+  [
+   "机关核心",
+   47,
+   12,
+   7,
+   16
+  ]
+ ],
+ "glows": [
+  [
+   1552,
+   408,
+   1.8,
+   [
+    0.4,
+    0.95,
+    1.0,
+    0.55
+   ]
+  ],
+  [
+   1680,
+   408,
+   1.8,
+   [
+    0.4,
+    0.95,
+    1.0,
+    0.55
+   ]
+  ],
+  [
+   1552,
+   824,
+   1.8,
+   [
+    0.4,
+    0.95,
+    1.0,
+    0.55
+   ]
+  ],
+  [
+   1680,
+   824,
+   1.8,
+   [
+    0.4,
+    0.95,
+    1.0,
+    0.55
+   ]
+  ]
+ ]
+}

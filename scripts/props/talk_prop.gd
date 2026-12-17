@@ -7,6 +7,7 @@ extends Interactable
 @export var collision_size := Vector2(32, 6)
 @export var collision_offset := Vector2(0, -3)
 @export var heal := false       ## 看完后让全队回满气血与法力 (水井)
+@export var service := ""       ## 看完后打开的功能: bounty 悬赏榜 / tower 试炼塔 / arena 擂台
 
 @onready var sprite: Sprite2D = $Sprite
 @onready var shape: CollisionShape2D = $Collision
@@ -29,7 +30,21 @@ func interact(player: Node) -> void:
 		return
 	if heal:
 		Game.after_dialog = _drink.bind(player)
+	elif service != "":
+		Game.after_dialog = _service
 	Game.hud.open_dialog(Array(lines))
+
+
+func _service() -> void:
+	if not is_instance_valid(Game.hud):
+		return
+	match service:
+		"bounty":
+			Game.hud.open_quests("bounty")
+		"tower":
+			Game.hud.open_tower()
+		"arena":
+			Game.hud.open_arena()
 
 
 func _drink(player: Node) -> void:

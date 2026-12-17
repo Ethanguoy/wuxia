@@ -8,3 +8,15 @@ extends Mob
 ## 据点种类 (Bestiary.WILD_KINDS 的键) 与等级
 @export var kind := "wolf"
 @export var level := 1
+
+
+## 这种据点对应任务里的哪个物种 (头目编队算头目, 固定编队算第一个)
+func species() -> String:
+	var k: Dictionary = Bestiary.WILD_KINDS.get(kind, {})
+	match str(k.get("pack", "swarm")):
+		"leader":
+			return str(k.get("leader", ""))
+		"fixed":
+			var list: Array = k.get("list", [])
+			return str(list[0]) if not list.is_empty() else ""
+	return str(k.get("species", ""))

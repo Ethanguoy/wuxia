@@ -13,6 +13,15 @@ const MAPS := [
 	{"file": "res://data/village_map.txt", "out": "res://scenes/village_map.tscn", "root": "VillageMap", "wild": false},
 	{"file": "res://data/wild_map.txt", "out": "res://scenes/wild_map.tscn", "root": "WildMap", "wild": true},
 ]
+## 新地图 (tools/gen_zones.py 生成的字符地图) 用另一套瓦片
+const ZONE_ATLAS := "res://assets/art/tiles/zone_tileset.png"
+const OUT_ZONE_TILESET := "res://resources/zone_tileset.tres"
+const ZONE_MAPS := ["town", "fort", "swamp", "snow", "mech"]
+## 新地图里不可走的瓦片: 木栅栏 / 沼泽水 / 雪松 / 发光池 / 铜墙 / 城墙
+const ZONE_SOLID_TILES := [Vector2i(4, 1), Vector2i(5, 1), Vector2i(4, 2), Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 4),
+		Vector2i(6, 4), Vector2i(7, 4), Vector2i(0, 5), Vector2i(1, 5)]
+## 房子占位 (H) 底下垫什么地面
+const HOUSE_GROUND := {"town": "l", "fort": "k", "swamp": "z", "snow": "n", "mech": "x"}
 ## 整格碰撞的瓦片: 森林 (3..7, 5) 与针叶林 (6, 6)
 const SOLID_TILES := [Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5), Vector2i(6, 6)]
 
@@ -22,6 +31,10 @@ func _initialize() -> void:
 	for cfg: Dictionary in MAPS:
 		_build_map(ts, cfg)
 		print("[build_world] 完成: ", cfg["out"])
+	var zts := _build_zone_tileset()
+	for id: String in ZONE_MAPS:
+		_build_zone_map(zts, id)
+		print("[build_world] 完成: res://scenes/%s_map.tscn" % id)
 	quit()
 
 
@@ -190,4 +203,88 @@ func _build_map(ts: TileSet, cfg: Dictionary) -> void:
 	var ps := PackedScene.new()
 	ps.pack(root)
 	ResourceSaver.save(ps, cfg["out"])
+	root.free()
+
+
+# ------------------------------------------------------------------ 新地图
+func _build_zone_tileset() -> TileSet:
+	var tex: Texture2D = load(ZONE_ATLAS)
+	var ts := TileSet.new()
+	ts.tile_size = Vector2i(T, T)
+	ts.add_physics_layer()
+	ts.set_physics_layer_collision_layer(0, 1)
+	ts.set_physics_layer_collision_mask(0, 0)
+	var src := TileSetAtlasSource.new()
+	src.texture = tex
+	src.texture_region_size = Vector2i(T, T)
+	for y in 6:
+		for x in 8:
+			# 沼泽水与发光池的第二帧是动画帧, 不单独建瓦片
+			if (y == 2 or y == 4) and x == 5:
+				continue
+			src.create_tile(Vector2i(x, y))
+	for c: Vector2i in [Vector2i(4, 2), Vector2i(4, 4)]:
+		src.set_tile_animation_columns(c, 2)
+		src.set_tile_animation_frames_count(c, 2)
+		src.set_tile_animation_speed(c, 1.2)
+		src.set_tile_animation_frame_duration(c, 0, 1.0)
+		src.set_tile_animation_frame_duration(c, 1, 1.0)
+	var box := PackedVector2Array([Vector2(-16, -16), Vector2(16, -16), Vector2(16, 16), Vector2(-16, 16)])
+	ts.add_source(src, 0)
+	for c: Vector2i in ZONE_SOLID_TILES:
+		var td := src.get_tile_data(c, 0)
+		td.add_collision_polygon(0)
+		td.set_collision_polygon_points(0, 0, box)
+	ResourceSaver.save(ts, OUT_ZONE_TILESET)
+	return load(OUT_ZONE_TILESET)
+
+
+## 字符 -> 图集坐标。below 是下面一格的字符 (墙的正面要露出来)
+func _zone_tile(ch: String, v: int, below: String) -> Vector2i:
+	match ch:
+		"p": return Vector2i(v % 4, 0)
+		"l": return Vector2i(4 + v % 2, 0)
+		"b": return Vector2i(6 + v % 2, 0)
+		"k": return Vector2i(v % 4, 1)
+		"V": return Vector2i(4, 1) if below == "V" else Vector2i(5, 1)
+		"r": return Vector2i(6 + v % 2, 1)
+		"z": return Vector2i(v % 4, 2)
+		"a": return Vector2i(4, 2)
+		"u": return Vector2i(6 + v % 2, 2)
+		"n": return Vector2i(v % 4, 3)
+		"i": return Vector2i(4 + v % 2, 3)
+		"s": return Vector2i(6 + v % 2, 3)
+		"x": return Vector2i(v % 2, 4)
+		"y": return Vector2i(2 + v % 2, 4)
+		"v": return Vector2i(4, 4)
+		"w": return Vector2i(6, 4) if below == "w" else Vector2i(7, 4)
+		"W": return Vector2i(0, 5) if below == "W" else Vector2i(1, 5)
+		"q": return Vector2i(2 + v % 2, 5)
+	return Vector2i(-1, -1)
+
+
+func _build_zone_map(ts: TileSet, id: String) -> void:
+	var rows := _read_map("res://data/%s_map.txt" % id)
+	if rows.is_empty():
+		push_error("[build_world] 读不到地图文件: " + id)
+		return
+	var root := Node2D.new()
+	root.name = id.capitalize() + "Map"
+	var base := TileMapLayer.new()
+	base.name = "GroundBase"
+	base.tile_set = ts
+	root.add_child(base)
+	base.owner = root
+	for y in rows.size():
+		var line: String = rows[y]
+		for x in line.length():
+			var ch := line[x]
+			if ch == "H":
+				ch = str(HOUSE_GROUND.get(id, "l"))
+			var c := _zone_tile(ch, _hash(x, y), _at(rows, x, y + 1))
+			if c.x >= 0:
+				base.set_cell(Vector2i(x, y), 0, c)
+	var ps := PackedScene.new()
+	ps.pack(root)
+	ResourceSaver.save(ps, "res://scenes/%s_map.tscn" % id)
 	root.free()

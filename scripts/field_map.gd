@@ -14,6 +14,7 @@ const CLICK_FX_DIR := "res://assets/art/ui/cursor/click_effect_frame%d.png"
 var nav := Pathfinder.new()
 var map_size := Vector2i(48, 36)
 var music := "village"              ## 战斗结束后回到这首曲子
+var solid_chars := SOLID_CHARS      ## 地图文件里代表"不可走"的字符 (新地图可以追加)
 var world: Node2D
 
 var _hold := 0.0
@@ -60,6 +61,8 @@ func _ready() -> void:
 	_spawn = player.global_position
 	_sync_allies()
 	_on_ready()
+	# "到达某张地图"类的主线: 每张地图都要触发 (老地图苍狼岭之前漏了, 第一条主线会卡住)
+	Game.quest_event("reach", map_id())
 	Game.quest_changed.emit()
 	if Game.debug_enabled:
 		_debug_banner()
@@ -112,9 +115,76 @@ func defeat_text() -> String:
 	return "胜败乃兵家常事，重整旗鼓再来。"
 
 
-## 任务目标在世界里的位置 (给 HUD 画方向箭头用); 没有目标时返回 null
+## 任务目标在世界里的位置 (给 HUD 画方向箭头用); 没有目标时返回 null。
+## 默认实现: 按任务目标 (NPC / 敌人 / 传送口) 找最近的一个; 目标不在这张图上时,
+## 指向通往它所在地图的传送口。
 func quest_target() -> Variant:
+	if Game.stage < Game.Stage.DONE:
+		return null
+	var t := Game.quest_target()
+	var kind := str(t.get("kind", ""))
+	var id := str(t.get("id", ""))
+	var found: Variant = _find_target(kind, id)
+	if found != null:
+		return found
+	var dest := Game.zone_of_target(kind, id)
+	if dest != "" and dest != map_id():
+		return _find_target("portal", dest)
 	return null
+
+
+## 这张地图的 id (village / wild / town / ...)
+func map_id() -> String:
+	return Maps.id_of_scene(scene_file_path)
+
+
+## 在地图上找任务目标: 返回它的位置 (目标头顶), 找不到返回 null
+func _find_target(kind: String, id: String) -> Variant:
+	var best: Node2D = null
+	var best_d := INF
+	var pool: Array = []
+	match kind:
+		"npc":
+			pool = get_tree().get_nodes_in_group("npc")
+		"mob":
+			pool = get_tree().get_nodes_in_group("enemy")
+		"portal":
+			pool = get_tree().get_nodes_in_group("portal")
+	for n in pool:
+		var node := n as Node2D
+		if node == null:
+			continue
+		if kind == "npc" and (n as NPC).npc_id != id:
+			continue
+		if kind == "mob" and ((n as Mob).is_dead or (n as Mob).species() != id):
+			continue
+		if kind == "portal" and (n as Portal).to_map != id:
+			continue
+		var d := player.global_position.distance_to(node.global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+	return best.global_position + Vector2(0, -44) if best != null else null
+
+
+## 不靠地图上的敌人也能开战 (试炼塔 / 擂台): 打完调用 on_done(result, info)
+func start_extra_battle(enc: Dictionary, on_done: Callable) -> void:
+	if _battle != null or Game.input_locked:
+		return
+	Game.lock_input("battle")
+	get_tree().paused = true
+	var ui: BattleUI = hud.open_battle(enc)
+	if ui == null:
+		Game.unlock_input("battle")
+		get_tree().paused = false
+		return
+	ui.finished.connect(func(result: String, info: Dictionary) -> void:
+		Game.unlock_input("battle")
+		get_tree().paused = false
+		_grace = 1.5
+		Audio.play_music(music)
+		if on_done.is_valid():
+			on_done.call(result, info), CONNECT_ONE_SHOT)
 
 
 # ---------------------------------------------------------------------
@@ -330,7 +400,7 @@ func _build_nav() -> void:
 			if line.length() != map_size.x:
 				push_warning("[FieldMap] %s 第 %d 行有 %d 格, 应为 %d 格" % [map_file(), row + 1, line.length(), map_size.x])
 			for x in mini(line.length(), map_size.x):
-				if SOLID_CHARS.contains(line[x]):
+				if solid_chars.contains(line[x]):
 					solid[Vector2i(x, row)] = true
 			row += 1
 		if row != map_size.y:

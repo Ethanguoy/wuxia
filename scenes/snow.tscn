@@ -1,0 +1,33 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/zone.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/snow_map.tscn" id="2_map"]
+[ext_resource type="Script" path="res://scripts/props/path_dots.gd" id="3_dots"]
+[ext_resource type="Texture2D" path="res://assets/art/fx/click_marker.png" id="4_marker"]
+[ext_resource type="Script" path="res://scripts/props/click_marker.gd" id="5_mark"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="6_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="7_hud"]
+
+[node name="Snow" type="Node2D"]
+script = ExtResource("1_script")
+zone_id = "snow"
+
+[node name="Map" parent="." instance=ExtResource("2_map")]
+
+[node name="Effects" type="Node2D" parent="."]
+
+[node name="PathDots" type="Node2D" parent="Effects"]
+script = ExtResource("3_dots")
+
+[node name="ClickMarker" type="Sprite2D" parent="Effects"]
+visible = false
+texture = ExtResource("4_marker")
+script = ExtResource("5_mark")
+
+[node name="World" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Player" parent="World" instance=ExtResource("6_player")]
+position = Vector2(912, 1178)
+
+[node name="HUD" parent="." instance=ExtResource("7_hud")]

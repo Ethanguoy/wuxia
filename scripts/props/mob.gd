@@ -54,6 +54,11 @@ func contains_point(world_pos: Vector2) -> bool:
 	return _click_rect.has_point(world_pos - global_position)
 
 
+## 任务里用来统计的物种 id (任务箭头按它找人); 子类按据点种类给出
+func species() -> String:
+	return ""
+
+
 func _process(delta: float) -> void:
 	if is_dead:
 		if _respawn_left > 0.0:

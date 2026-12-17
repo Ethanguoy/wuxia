@@ -77,10 +77,6 @@ func _on_battle_won(_mob: Mob, _info: Dictionary) -> void:
 	Game.checkpoint()
 
 
-func quest_target() -> Variant:
-	return null
-
-
 func _read_spawns() -> void:
 	_spawns.clear()
 	var f := FileAccess.open(SPAWN_FILE, FileAccess.READ)

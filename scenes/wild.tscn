@@ -596,6 +596,14 @@ title = "山道口"
 prompt_open = "回青石村"
 prompt_locked = "查看"
 locked_lines = PackedStringArray("山道口立着一块木牌：青石村。")
+[node name="TownPortal" parent="World" instance=ExtResource("22_r")]
+position = Vector2(1712, 384)
+to_map = "town"
+to_spawn = "from_wild"
+title = "官道"
+prompt_open = "前往邯郸城"
+prompt_locked = "查看"
+locked_lines = PackedStringArray("官道口立着木牌：东——邯郸城。", "路碑上刻着：岭中白虎未除，行人不得通行。")
 [node name="Player" parent="World" instance=ExtResource("23_r")]
 position = Vector2(912, 1152)
 
